@@ -1,0 +1,12 @@
+# Temporal development configuration for SQL
+system.forceSearchAttributesCacheRefreshOnRead:
+  - value: true
+  - constraints: {}
+
+system.enableCrossNamespaceCommands:
+  - value: true
+  - constraints: {}
+
+system.enableReadFromClosedExecutionV2:
+  - value: true
+  - constraints: {}
