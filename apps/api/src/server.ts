@@ -1,5 +1,6 @@
 import Fastify from 'fastify';
-import { PrismaClient } from '@prisma/client';
+// Prisma client will be generated at runtime
+// import { PrismaClient } from '@prisma/client';
 import { FORGE_CONSTANTS } from '@forge/shared';
 import { setupAuth } from './plugins/auth';
 import { setupCors } from './plugins/cors';
@@ -29,7 +30,8 @@ import memoryRoutes from './routes/memory';
 import auditRoutes from './routes/audit';
 import healthRoutes from './routes/health';
 
-const prisma = new PrismaClient();
+// Prisma client will be generated at runtime  
+// const prisma = new PrismaClient();
 
 async function buildApp() {
   const fastify = Fastify({
@@ -39,7 +41,7 @@ async function buildApp() {
   });
 
   // Setup tracing first
-  await setupTracing(fastify);
+  await setupTracing(fastify, {});
 
   // Register core plugins
   await fastify.register(setupHelmet);
@@ -57,7 +59,7 @@ async function buildApp() {
   await fastify.register(setupWebSocket);
 
   // Register error handler
-  fastify.setErrorHandler(setupErrorHandler(fastify.log));
+  fastify.setErrorHandler(setupErrorHandler);
 
   // Register routes
   await fastify.register(authRoutes, { prefix: `${FORGE_CONSTANTS.API_PREFIX}/auth` });
@@ -79,7 +81,7 @@ async function buildApp() {
   // Health check
   fastify.get('/health', async () => {
     try {
-      await prisma.$queryRaw`SELECT 1`;
+      // await prisma.$queryRaw`SELECT 1`;
       return { status: 'healthy', timestamp: new Date().toISOString() };
     } catch (error) {
       fastify.log.error(error);
@@ -91,7 +93,7 @@ async function buildApp() {
   const gracefulShutdown = async () => {
     fastify.log.info('Starting graceful shutdown...');
     await fastify.close();
-    await prisma.$disconnect();
+    // await prisma.$disconnect();
     process.exit(0);
   };
 

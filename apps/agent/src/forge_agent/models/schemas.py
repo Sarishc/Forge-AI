@@ -206,3 +206,138 @@ class ToolResult(BaseModel):
     result: Optional[Any] = Field(default=None, description="Tool result")
     error: Optional[str] = Field(default=None, description="Error message if failed")
     duration: Optional[int] = Field(default=None, ge=0, description="Execution duration in milliseconds")
+
+
+# MAIA Pipeline Models
+
+class Connector(BaseModel):
+    """Pipeline connector configuration."""
+    id: str = Field(..., description="Connector identifier")
+    type: str = Field(..., description="Connector type (SNOWFLAKE, POSTGRES, etc.)")
+    role: Literal["source", "destination"] = Field(..., description="Connector role")
+    config: Dict[str, Any] = Field(default_factory=dict, description="Connector configuration")
+
+
+class Transformation(BaseModel):
+    """SQL or code transformation."""
+    type: Literal["sql", "python", "scala"] = Field(..., description="Transformation type")
+    query: Optional[str] = Field(default=None, description="SQL query")
+    code: Optional[str] = Field(default=None, description="Python/Scala code")
+    description: Optional[str] = Field(default=None, description="Transformation description")
+
+
+class PipelineStep(BaseModel):
+    """Individual step in a pipeline."""
+    id: str = Field(..., description="Step identifier")
+    type: Literal["extract", "load", "transform", "join", "aggregate", "filter", "validate", "notify"] = Field(..., description="Step type")
+    name: str = Field(..., description="Step name")
+    connector_id: Optional[str] = Field(default=None, description="Connector ID if extract/load step")
+    transformation: Optional[Transformation] = Field(default=None, description="Transformation if transform step")
+    config: Dict[str, Any] = Field(default_factory=dict, description="Step configuration")
+    dependencies: Optional[List[str]] = Field(default=None, description="Dependent step IDs")
+
+
+class Schedule(BaseModel):
+    """Pipeline schedule configuration."""
+    type: Literal["cron", "interval", "event"] = Field(..., description="Schedule type")
+    expression: str = Field(..., description="Cron expression, interval, or event trigger")
+    timezone: str = Field(default="UTC", description="Schedule timezone")
+    description: Optional[str] = Field(default=None, description="Schedule description")
+
+
+class DataQualityCheck(BaseModel):
+    """Data quality check configuration."""
+    id: str = Field(..., description="Check identifier")
+    name: str = Field(..., description="Check name")
+    type: Literal["volume", "freshness", "uniqueness", "completeness", "custom"] = Field(..., description="Check type")
+    rule: str = Field(..., description="Check rule (SQL or expression)")
+    severity: Literal["info", "warning", "error"] = Field(default="warning", description="Check severity")
+
+
+class Pipeline(BaseModel):
+    """Complete ELT pipeline definition."""
+    name: str = Field(..., description="Pipeline name")
+    description: Optional[str] = Field(default=None, description="Pipeline description")
+    connectors: List[Connector] = Field(..., description="Pipeline connectors")
+    steps: List[PipelineStep] = Field(..., description="Pipeline steps")
+    schedule: Optional[Schedule] = Field(default=None, description="Pipeline schedule")
+    dq_checks: List[DataQualityCheck] = Field(default_factory=list, description="Data quality checks")
+    risk_level: RiskLevel = Field(default=RiskLevel.LOW, description="Pipeline risk level")
+    requires_approval: bool = Field(default=False, description="Whether pipeline requires approval")
+    metadata: Dict[str, Any] = Field(default_factory=dict, description="Pipeline metadata")
+    
+    @validator('steps')
+    def validate_steps(cls, v):
+        """Validate pipeline steps."""
+        if not v:
+            raise ValueError("Pipeline must have at least one step")
+        
+        # Check for circular dependencies
+        step_ids = {step.id for step in v}
+        for step in v:
+            if step.dependencies:
+                for dep in step.dependencies:
+                    if dep not in step_ids:
+                        raise ValueError(f"Step dependency '{dep}' not found")
+        
+        return v
+
+
+# Environment Management Models
+
+class Environment(BaseModel):
+    """Deployment environment configuration."""
+    name: Literal["dev", "staging", "prod"] = Field(..., description="Environment name")
+    config: Dict[str, Any] = Field(default_factory=dict, description="Environment-specific configuration")
+    promotion_policy: Optional[Dict[str, Any]] = Field(default=None, description="Promotion policy")
+
+
+class PipelineVersion(BaseModel):
+    """Pipeline version information."""
+    version: str = Field(..., description="Semantic version (e.g., 1.0.0)")
+    pipeline: Pipeline = Field(..., description="Pipeline definition")
+    changelog: Optional[str] = Field(default=None, description="Version changelog")
+    environment: Environment = Field(..., description="Deployment environment")
+    created_at: datetime = Field(default_factory=datetime.utcnow, description="Creation timestamp")
+    created_by: str = Field(..., description="User who created version")
+
+
+# Conversational Insights Models
+
+class ChatMessage(BaseModel):
+    """Chat message for conversational interface."""
+    role: Literal["user", "assistant", "system"] = Field(..., description="Message role")
+    content: str = Field(..., description="Message content")
+    timestamp: datetime = Field(default_factory=datetime.utcnow, description="Message timestamp")
+    metadata: Dict[str, Any] = Field(default_factory=dict, description="Message metadata")
+
+
+class QueryResult(BaseModel):
+    """Result of a conversational query."""
+    query: str = Field(..., description="Original query")
+    answer: str = Field(..., description="Generated answer")
+    data: Optional[Any] = Field(default=None, description="Retrieved data")
+    sources: List[str] = Field(default_factory=list, description="Data sources used")
+    confidence: float = Field(default=0.0, ge=0.0, le=1.0, description="Answer confidence score")
+
+
+# Documentation Models
+
+class DocumentationSection(BaseModel):
+    """Documentation section."""
+    title: str = Field(..., description="Section title")
+    content: str = Field(..., description="Section content (Markdown)")
+    subsections: List["DocumentationSection"] = Field(default_factory=list, description="Subsections")
+
+
+class PipelineDocumentation(BaseModel):
+    """Auto-generated pipeline documentation."""
+    pipeline_name: str = Field(..., description="Pipeline name")
+    overview: str = Field(..., description="Pipeline overview")
+    data_flow: str = Field(..., description="Data flow description")
+    sections: List[DocumentationSection] = Field(default_factory=list, description="Documentation sections")
+    generated_at: datetime = Field(default_factory=datetime.utcnow, description="Generation timestamp")
+    
+
+# Allow forward references
+DocumentationSection.model_rebuild()

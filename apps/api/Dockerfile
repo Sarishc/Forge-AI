@@ -2,30 +2,36 @@ FROM node:18-alpine
 
 WORKDIR /app
 
-# Install pnpm
-RUN npm install -g pnpm
+# Install pnpm and tsx globally
+RUN npm install -g pnpm tsx
 
-# Copy package files
+# Copy workspace root files
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml* ./
 COPY packages/shared/package.json ./packages/shared/
 COPY apps/api/package.json ./apps/api/
+COPY db/package.json ./db/
 
-# Install dependencies
+# Install all dependencies
 RUN pnpm install --no-frozen-lockfile
 
 # Copy source code
 COPY packages/shared ./packages/shared
 COPY apps/api ./apps/api
+COPY db ./db
 
 # Build shared package
 RUN pnpm --filter @forge/shared build
 
-# Build API
-RUN pnpm --filter @forge/api build
-
 # Generate Prisma client
-RUN pnpm --filter @forge/api db:generate
+RUN cd db && pnpm exec prisma generate
+
+# Copy entrypoint script
+COPY apps/api/docker-entrypoint.sh /docker-entrypoint.sh
+RUN chmod +x /docker-entrypoint.sh
+
+# Set working directory to app root
+WORKDIR /app
 
 EXPOSE 8000
 
-CMD ["pnpm", "--filter", "@forge/api", "start"]
+ENTRYPOINT ["/docker-entrypoint.sh"]

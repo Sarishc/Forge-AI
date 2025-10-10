@@ -60,11 +60,19 @@ export const EventTypeSchema = z.enum([
   'JobStarted',
   'JobCompleted',
   'JobFailed',
+  'JobCancelled',
   'ApprovalRequired',
   'ApprovalGranted',
   'ApprovalRejected',
   'AnomalyDetected',
-  'QuotaExceeded'
+  'QuotaExceeded',
+  'job.created',
+  'job.started',
+  'job.completed',
+  'job.failed',
+  'job.cancelled',
+  'user.login',
+  'user.logout'
 ]);
 
 // Core schemas
@@ -197,18 +205,11 @@ export const PaginatedResponseSchema = ApiResponseSchema.extend({
   })
 });
 
-// Type exports
-export type TaskPlan = z.infer<typeof TaskPlanSchema>;
+// Type exports (zod inferred types)
 export type CreateJob = z.infer<typeof CreateJobSchema>;
 export type CreateCredential = z.infer<typeof CreateCredentialSchema>;
 export type CreateProject = z.infer<typeof CreateProjectSchema>;
 export type CreateTenant = z.infer<typeof CreateTenantSchema>;
 export type Login = z.infer<typeof LoginSchema>;
 export type Approval = z.infer<typeof ApprovalSchema>;
-export type Policy = z.infer<typeof PolicySchema>;
-export type Quota = z.infer<typeof QuotaSchema>;
-export type NotificationRule = z.infer<typeof NotificationRuleSchema>;
 export type MemorySearch = z.infer<typeof MemorySearchSchema>;
-export type WebSocketMessage = z.infer<typeof WebSocketMessageSchema>;
-export type ApiResponse<T = any> = z.infer<typeof ApiResponseSchema> & { data?: T };
-export type PaginatedResponse<T> = z.infer<typeof PaginatedResponseSchema> & { data?: T[] };

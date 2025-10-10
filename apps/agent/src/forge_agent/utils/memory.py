@@ -6,7 +6,6 @@ import asyncio
 import logging
 from typing import List, Optional, Dict, Any
 import numpy as np
-from pgvector import Vector
 import asyncpg
 
 from ..models.schemas import MemoryItem
@@ -78,7 +77,7 @@ class MemoryManager:
                 memory_item.kind,
                 memory_item.content,
                 memory_item.metadata,
-                Vector(embedding),
+                embedding.tolist() if isinstance(embedding, np.ndarray) else embedding,
                 tenant_id,
                 project_id,
                 memory_item.created_at
@@ -139,7 +138,7 @@ class MemoryManager:
                 WHERE {where_clause}
                 ORDER BY embedding <-> ${param_count + 1}
                 LIMIT ${param_count + 2}
-            """, *params, Vector(query_embedding), limit)
+            """, *params, query_embedding.tolist() if isinstance(query_embedding, np.ndarray) else query_embedding, limit)
             
             # Convert to MemoryItem objects
             results = []

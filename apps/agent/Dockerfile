@@ -21,11 +21,14 @@ RUN poetry config virtualenvs.create false
 # Install dependencies
 RUN poetry install --only=main --no-root
 
-# Copy source code
+# Copy source code - copy to src then add to PYTHONPATH
 COPY apps/agent/src ./src
 
-# Install the package
-RUN poetry install --only-root
+# Set Python path to include src directory
+ENV PYTHONPATH=/app/src:$PYTHONPATH
+
+# Set working directory to src
+WORKDIR /app/src
 
 EXPOSE 8001
 

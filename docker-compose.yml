@@ -62,7 +62,7 @@ services:
       MYSQL_USER: demo_user
       MYSQL_PASSWORD: demo_pass
     ports:
-      - "3306:3306"
+      - "3307:3306"
     volumes:
       - mysql_data:/var/lib/mysql
       - ./db/seeds/mysql/init.sql:/docker-entrypoint-initdb.d/init.sql
@@ -182,7 +182,7 @@ services:
       - MARQUEZ_DB_USER=postgres
       - MARQUEZ_DB_PASSWORD=postgres
     ports:
-      - "3001:8080"
+      - "3002:8080"
     depends_on:
       postgres:
         condition: service_healthy
@@ -215,9 +215,9 @@ services:
         condition: service_healthy
       temporal:
         condition: service_started
-    volumes:
-      - ./apps/api:/app
-      - /app/node_modules
+    # volumes:
+    #   - ./apps/api:/app
+    #   - /app/node_modules
     networks:
       - forge-network
 
@@ -374,7 +374,7 @@ services:
     environment:
       - GF_SECURITY_ADMIN_PASSWORD=admin
     ports:
-      - "3001:3000"
+      - "3003:3000"
     volumes:
       - grafana_data:/var/lib/grafana
       - ./infra/docker/grafana/provisioning:/etc/grafana/provisioning

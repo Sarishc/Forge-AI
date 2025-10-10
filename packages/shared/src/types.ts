@@ -51,11 +51,19 @@ export type EventType =
   | 'JobStarted'
   | 'JobCompleted'
   | 'JobFailed'
+  | 'JobCancelled'
   | 'ApprovalRequired'
   | 'ApprovalGranted'
   | 'ApprovalRejected'
   | 'AnomalyDetected'
-  | 'QuotaExceeded';
+  | 'QuotaExceeded'
+  | 'job.created'
+  | 'job.started'
+  | 'job.completed'
+  | 'job.failed'
+  | 'job.cancelled'
+  | 'user.login'
+  | 'user.logout';
 
 export interface TaskPlan {
   summary: string;
@@ -105,29 +113,8 @@ export interface MemoryItem {
   embedding?: number[];
 }
 
-export interface LineageEvent {
-  eventType: string;
-  eventTime: string;
-  run: {
-    runId: string;
-    facets: Record<string, any>;
-  };
-  job: {
-    namespace: string;
-    name: string;
-    facets: Record<string, any>;
-  };
-  inputs?: Array<{
-    namespace: string;
-    name: string;
-    facets: Record<string, any>;
-  }>;
-  outputs?: Array<{
-    namespace: string;
-    name: string;
-    facets: Record<string, any>;
-  }>;
-}
+// LineageEvent is now exported from events.ts to avoid duplication
+// If you need the OpenLineage format, import LineageEvent from events.ts
 
 export interface Quota {
   key: string;
@@ -158,6 +145,7 @@ export interface PolicyRule {
 }
 
 export interface WebSocketMessage {
+  id?: string;
   type: EventType;
   data: any;
   timestamp: string;
@@ -178,4 +166,26 @@ export interface PaginatedResponse<T> extends ApiResponse<T[]> {
     total: number;
     pages: number;
   };
+}
+
+export interface JWT {
+  id: string;
+  email: string;
+  name: string;
+  role: UserRole;
+  tenantId: string;
+  tenant?: {
+    id: string;
+    name: string;
+    slug: string;
+  };
+  refresh?: string;
+  createdAt?: string;
+  iat?: number;
+  exp?: number;
+}
+
+export interface AuthenticatedRequest {
+  user: JWT;
+  tenantId: string;
 }

@@ -23,6 +23,7 @@ model Tenant {
   // Tenant relationships
   users       User[]
   projects    Project[]
+  jobs        Job[]
   credentials Credential[]
   policies    Policy[]
   quotas      Quota[]
