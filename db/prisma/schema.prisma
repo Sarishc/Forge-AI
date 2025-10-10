@@ -10,215 +10,305 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-model Tenant {
-  id        String   @id @default(cuid())
-  name      String
-  slug      String   @unique
-  plan      String   @default("free") // free, pro, enterprise
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+// Enable pgvector extension for vector embeddings
+// Run: CREATE EXTENSION IF NOT EXISTS vector;
 
-  // Relations
-  users           User[]
-  projects        Project[]
-  credentials     Credential[]
-  policies        Policy[]
-  events          Event[]
-  auditLogs       AuditLog[]
+model Tenant {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  slug        String   @unique
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Tenant relationships
+  users       User[]
+  projects    Project[]
+  credentials Credential[]
+  policies    Policy[]
+  quotas      Quota[]
+  notifications NotificationSetting[]
+  plugins     Plugin[]
+  memory      Memory[]
+  lineageEvents LineageEvent[]
+  auditLogs   AuditLog[]
 
   @@map("tenants")
 }
 
 model User {
-  id           String   @id @default(cuid())
-  tenantId     String
-  email        String
-  name         String
-  role         Role     @default(VIEWER)
-  passwordHash String
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String
+  role      UserRole @default(Viewer)
+  tenantId  String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  // Relations
-  tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  credentials Credential[] @relation("CredentialCreatedBy")
-  jobs        Job[]        @relation("JobCreatedBy")
-  approvals   Approval[]
-  auditLogs   AuditLog[]   @relation("AuditLogActor")
+  // Relationships
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  projects  Project[] @relation("ProjectMembers")
+  jobs      Job[]
+  runs      Run[]
+  approvals Approval[]
+  auditLogs AuditLog[]
 
-  @@unique([tenantId, email])
   @@map("users")
 }
 
 model Project {
-  id        String   @id @default(cuid())
-  tenantId  String
-  name      String
-  env       Environment @default(DEV)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  tenantId    String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
-  // Relations
-  tenant          Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  connectorConfigs ConnectorConfig[]
-  jobs            Job[]
+  // Relationships
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  members     User[]   @relation("ProjectMembers")
+  credentials Credential[]
+  jobs        Job[]
+  memory      Memory[]
+  lineageEvents LineageEvent[]
 
-  @@unique([tenantId, name])
   @@map("projects")
 }
 
 model Credential {
-  id        String        @id @default(cuid())
-  tenantId  String
-  type      ConnectorType
-  name      String
-  vaultRef  String        // Reference to secret in vault, never store plaintext
-  scopes    String[]      @default([]) // Array of permissions/scopes
-  createdBy String
-  createdAt DateTime      @default(now())
-  updatedAt DateTime      @updatedAt
+  id          String          @id @default(cuid())
+  name        String
+  type        ConnectorType
+  vaultRef    String          // Reference to secret in Vault/AWS Secrets Manager
+  config      Json            // Additional configuration (non-sensitive)
+  tenantId    String
+  projectId   String?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
 
-  // Relations
-  tenant           Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  createdByUser    User             @relation("CredentialCreatedBy", fields: [createdBy], references: [id])
+  // Relationships
+  tenant      Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  project     Project?        @relation(fields: [projectId], references: [id], onDelete: Cascade)
   connectorConfigs ConnectorConfig[]
 
-  @@unique([tenantId, name])
   @@map("credentials")
 }
 
 model ConnectorConfig {
-  id           String @id @default(cuid())
-  projectId    String
+  id          String   @id @default(cuid())
   credentialId String
-  kind         String // Type of connector (e.g., "source", "destination", "compute")
-  configJson   Json   // Connector-specific configuration
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  config      Json     // Connector-specific configuration
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
-  // Relations
-  project    Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  credential Credential @relation(fields: [credentialId], references: [id])
+  // Relationships
+  credential  Credential @relation(fields: [credentialId], references: [id], onDelete: Cascade)
 
   @@map("connector_configs")
 }
 
 model Job {
-  id        String   @id @default(cuid())
-  projectId String
-  type      JobType
-  title     String
-  prompt    String   // Natural language prompt from user
-  createdBy String
-  status    JobStatus @default(PENDING)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  type        JobType
+  prompt      String   // Natural language prompt
+  plan        Json?    // Generated TaskPlan
+  status      JobStatus @default(Pending)
+  tenantId    String
+  projectId   String
+  userId      String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
-  // Relations
-  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  createdByUser User @relation("JobCreatedBy", fields: [createdBy], references: [id])
-  runs          Run[]
+  // Relationships
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  runs        Run[]
+  lineageEvents LineageEvent[]
 
   @@map("jobs")
 }
 
 model Run {
-  id           String   @id @default(cuid())
-  jobId        String
-  status       RunStatus @default(PENDING)
-  startedAt    DateTime?
-  endedAt      DateTime?
-  planJson     Json?    // TaskPlan from agent
-  diffText     String?  // SQL/code diff
-  logsRef      String?  // Reference to logs in MinIO
-  artifactsRef String?  // Reference to artifacts in MinIO
-  safeMode     Boolean  @default(true)
-  riskLevel    RiskLevel @default(LOW)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id          String   @id @default(cuid())
+  status      RunStatus @default(Pending)
+  plan        Json     // TaskPlan with actions
+  logs        Json?    // Execution logs
+  artifacts   Json?    // Generated artifacts (SQL, DAGs, etc.)
+  metrics     Json?    // Performance metrics
+  error       String?  // Error message if failed
+  jobId       String
+  userId      String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  startedAt   DateTime?
+  completedAt DateTime?
 
-  // Relations
-  job       Job        @relation(fields: [jobId], references: [id], onDelete: Cascade)
-  approvals Approval[]
+  // Relationships
+  job         Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  approvals   Approval[]
+  lineageEvents LineageEvent[]
 
   @@map("runs")
 }
 
 model Approval {
-  id                String        @id @default(cuid())
-  runId             String
-  step              String        // Step in the plan that needs approval
-  status            ApprovalStatus @default(PENDING)
-  approverId        String?
-  reason            String?
-  proposedActionsJson Json        // Detailed actions that will be taken
-  createdAt         DateTime      @default(now())
-  updatedAt         DateTime      @updatedAt
+  id          String      @id @default(cuid())
+  status      ApprovalStatus @default(Pending)
+  type        ApprovalType
+  reason      String?
+  metadata    Json?       // Additional approval context
+  runId       String
+  userId      String
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  approvedAt  DateTime?
+  approvedBy  String?     // User ID who approved
 
-  // Relations
-  run      Run  @relation(fields: [runId], references: [id], onDelete: Cascade)
-  approver User? @relation(fields: [approverId], references: [id])
+  // Relationships
+  run         Run         @relation(fields: [runId], references: [id], onDelete: Cascade)
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("approvals")
 }
 
 model Policy {
-  id        String   @id @default(cuid())
-  tenantId  String
-  key       String   // Policy key (e.g., "safeMode", "ddl", "terminal")
-  valueJson Json     // Policy value configuration
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  rules       Json     // Policy rules configuration
+  tenantId    String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
-  // Relations
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  // Relationships
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
-  @@unique([tenantId, key])
   @@map("policies")
 }
 
 model Event {
   id          String   @id @default(cuid())
+  type        EventType
+  data        Json
   tenantId    String
-  type        String   // Event type (e.g., "job.created", "run.completed", "approval.required")
-  payloadJson Json     // Event payload
   createdAt   DateTime @default(now())
-
-  // Relations
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@map("events")
 }
 
 model AuditLog {
-  id         String   @id @default(cuid())
-  tenantId   String
-  actorId    String
-  action     String   // Action performed (e.g., "credential.create", "job.approve")
-  targetType String   // Type of target (e.g., "credential", "job", "run")
-  targetId   String   // ID of the target
-  metaJson   Json?    // Additional metadata
-  createdAt  DateTime @default(now())
+  id          String   @id @default(cuid())
+  action      String
+  resource    String
+  resourceId  String?
+  data        Json?
+  tenantId    String
+  userId      String
+  createdAt   DateTime @default(now())
 
-  // Relations
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  actor  User   @relation("AuditLogActor", fields: [actorId], references: [id])
+  // Relationships
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("audit_logs")
 }
 
-// Enums
-enum Role {
-  OWNER
-  ADMIN
-  OPERATOR
-  VIEWER
+// Vector memory store for agent context
+model Memory {
+  id          String   @id @default(cuid())
+  kind        String   // "schema", "run", "error", "fix"
+  embedding   Unsupported("vector(1536)")? // pgvector embedding
+  metadata    Json
+  content     String
+  tenantId    String
+  projectId   String?
+  createdAt   DateTime @default(now())
+
+  // Relationships
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  project     Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@map("memory")
 }
 
-enum Environment {
-  DEV
-  STAGING
-  PROD
+// OpenLineage events
+model LineageEvent {
+  id          String   @id @default(cuid())
+  payload     Json     // OpenLineage event payload
+  tenantId    String
+  jobId       String?
+  runId       String?
+  projectId   String?
+  createdAt   DateTime @default(now())
+
+  // Relationships
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  job         Job?     @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  run         Run?     @relation(fields: [runId], references: [id], onDelete: Cascade)
+  project     Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@map("lineage_events")
+}
+
+// Tenant quotas and limits
+model Quota {
+  id          String   @id @default(cuid())
+  key         String   // "concurrency", "tokens", "cost"
+  limit       Int
+  window      String   // "hour", "day", "month"
+  tenantId    String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relationships
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([key, tenantId])
+  @@map("quotas")
+}
+
+// Notification settings
+model NotificationSetting {
+  id          String   @id @default(cuid())
+  channel     String   // "slack", "email", "webhook"
+  target      String   // Channel-specific target (channel ID, email, URL)
+  rules       Json     // Notification rules
+  tenantId    String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relationships
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@map("notification_settings")
+}
+
+// Custom plugins/connectors
+model Plugin {
+  id          String   @id @default(cuid())
+  name        String
+  type        String   // "connector", "transformation"
+  manifest    String   // YAML manifest
+  enabled     Boolean  @default(true)
+  tenantId    String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relationships
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@map("plugins")
+}
+
+// Enums
+enum UserRole {
+  Owner
+  Admin
+  Operator
+  Viewer
 }
 
 enum ConnectorType {
@@ -227,46 +317,61 @@ enum ConnectorType {
   DATABRICKS_JOBS
   POSTGRES
   MYSQL
-  MONGO
+  MONGODB
   SUPABASE
   AIRFLOW
+  DEBEZIUM
+  AIRBYTE
 }
 
 enum JobType {
-  PIPELINE_CREATE
-  PIPELINE_EDIT
-  MIGRATION
-  BACKFILL
-  DQ_CHECK
-  DEBUG
-  ADHOC
+  MIGRATION_EXPAND_CONTRACT
+  BACKFILL_CHUNKED
+  PIPELINE_CREATE_OR_EDIT
+  DQ_CHECKS
+  DEBUG_FIX
+  CDC_INGEST
 }
 
 enum JobStatus {
-  PENDING
-  RUNNING
-  COMPLETED
-  FAILED
-  CANCELLED
+  Pending
+  Planning
+  WaitingApproval
+  Running
+  Completed
+  Failed
+  Cancelled
 }
 
 enum RunStatus {
-  PENDING
-  RUNNING
-  PAUSED
-  COMPLETED
-  FAILED
-  CANCELLED
+  Pending
+  Running
+  Completed
+  Failed
+  Cancelled
 }
 
 enum ApprovalStatus {
-  PENDING
-  APPROVED
-  REJECTED
+  Pending
+  Approved
+  Rejected
+  Expired
 }
 
-enum RiskLevel {
-  LOW
-  MEDIUM
-  HIGH
+enum ApprovalType {
+  SafeMode
+  Policy
+  Manual
+}
+
+enum EventType {
+  JobCreated
+  JobStarted
+  JobCompleted
+  JobFailed
+  ApprovalRequired
+  ApprovalGranted
+  ApprovalRejected
+  AnomalyDetected
+  QuotaExceeded
 }

@@ -6,18 +6,21 @@ WORKDIR /app
 RUN npm install -g pnpm
 
 # Copy package files
-COPY package.json pnpm-workspace.yaml ./
-COPY apps/orchestrator/package.json ./apps/orchestrator/
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml* ./
 COPY packages/shared/package.json ./packages/shared/
+COPY apps/orchestrator/package.json ./apps/orchestrator/
 
 # Install dependencies
 RUN pnpm install --no-frozen-lockfile
 
 # Copy source code
-COPY . .
+COPY packages/shared ./packages/shared
+COPY apps/orchestrator ./apps/orchestrator
 
-# Expose port
-EXPOSE 8002
+# Build shared package
+RUN pnpm --filter @forge/shared build
 
-# Start command
-CMD ["sh", "-c", "cd apps/orchestrator && pnpm run dev"]
+# Build orchestrator
+RUN pnpm --filter @forge/orchestrator build
+
+CMD ["pnpm", "--filter", "@forge/orchestrator", "start"]

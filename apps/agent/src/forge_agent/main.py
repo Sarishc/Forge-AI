@@ -1,30 +1,53 @@
 """
-Main FORGE AI Agent service
+Main FORGE agent service.
 """
 
 import asyncio
-import os
-from typing import Dict, Any
-from fastapi import FastAPI, HTTPException, BackgroundTasks
+import logging
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 import uvicorn
-from dotenv import load_dotenv
 
-from .models import JobRequest, TaskPlan, ExecutionContext, ExecutionResult
-from .planner import TaskPlanner
-from .tools import ToolRegistry
-from .executor import TaskExecutor
+from .core.agent import ForgeAgent
+from .core.planner import Planner
+from .core.verifier import Verifier
+from .core.executor import Executor
+from .tools.registry import ToolRegistry
+from .connectors.registry import ConnectorRegistry
+from .utils.memory import MemoryManager
+from .utils.logger import setup_logging, get_logger
+from .models.schemas import TaskPlan, TaskExecution
 
-# Load environment variables
-load_dotenv()
+# Setup logging
+setup_logging()
+logger = get_logger(__name__)
 
+# Initialize components
+tool_registry = ToolRegistry()
+connector_registry = ConnectorRegistry()
+memory_manager = MemoryManager()
+planner = Planner()
+verifier = Verifier()
+executor = Executor()
+
+# Initialize agent
+agent = ForgeAgent(
+    planner=planner,
+    verifier=verifier,
+    executor=executor,
+    tool_registry=tool_registry,
+    connector_registry=connector_registry,
+    memory_manager=memory_manager
+)
+
+# FastAPI app
 app = FastAPI(
-    title="FORGE AI Agent",
-    description="LLM-powered data engineering automation agent",
+    title="FORGE Agent API",
+    description="AI Data Engineer Agent Service",
     version="1.0.0"
 )
 
-# Add CORS middleware
+# CORS middleware
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -33,169 +56,174 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Initialize components
-tool_registry = ToolRegistry()
-planner = TaskPlanner(
-    openai_api_key=os.getenv("OPENAI_API_KEY", ""),
-    tool_registry=tool_registry
-)
-executor = TaskExecutor(tool_registry)
+
+@app.on_event("startup")
+async def startup_event():
+    """Initialize components on startup."""
+    try:
+        await memory_manager.initialize()
+        logger.info("FORGE Agent service started successfully")
+    except Exception as e:
+        logger.error(f"Failed to start FORGE Agent service: {str(e)}")
+        raise
+
+
+@app.on_event("shutdown")
+async def shutdown_event():
+    """Cleanup on shutdown."""
+    try:
+        await memory_manager.close()
+        logger.info("FORGE Agent service shutdown completed")
+    except Exception as e:
+        logger.error(f"Error during shutdown: {str(e)}")
 
 
 @app.get("/health")
 async def health_check():
-    """Health check endpoint"""
-    return {
-        "status": "healthy",
-        "service": "forge-agent",
-        "version": "1.0.0"
-    }
+    """Health check endpoint."""
+    try:
+        health = await agent.health_check()
+        return health
+    except Exception as e:
+        logger.error(f"Health check failed: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 @app.post("/plan")
-async def create_plan(request: JobRequest) -> TaskPlan:
-    """
-    Create a task plan from a natural language prompt
-    """
+async def create_plan(
+    prompt: str,
+    context: dict = None,
+    tenant_id: str = "default",
+    project_id: str = None
+):
+    """Create a task plan from a natural language prompt."""
     try:
-        # Build context
-        context = {
-            "connectors": [],  # TODO: Get from database
-            "safe_mode": request.safe_mode,
-            "env": "DEV",  # TODO: Get from project
-            "tenant_id": request.tenant_id,
-            "project_id": request.project_id
+        task_plan = await agent.process_prompt(
+            prompt=prompt,
+            context=context,
+            tenant_id=tenant_id,
+            project_id=project_id
+        )
+        
+        return {
+            "success": True,
+            "data": task_plan.dict()
         }
-        
-        # Generate plan
-        plan = await planner.plan_task(request.prompt, context)
-        
-        return plan
-        
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to create plan: {str(e)}")
+        logger.error(f"Plan creation failed: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 @app.post("/execute")
 async def execute_plan(
-    context: ExecutionContext,
-    background_tasks: BackgroundTasks
-) -> Dict[str, str]:
-    """
-    Execute a task plan
-    """
+    task_plan: TaskPlan,
+    execution_id: str = None,
+    tenant_id: str = "default",
+    project_id: str = None
+):
+    """Execute a task plan."""
     try:
-        # Start execution in background
-        background_tasks.add_task(
-            executor.execute_plan,
-            context
+        execution = await agent.execute_plan(
+            task_plan=task_plan,
+            execution_id=execution_id,
+            tenant_id=tenant_id,
+            project_id=project_id
         )
         
         return {
-            "message": "Execution started",
-            "run_id": context.run_id
+            "success": True,
+            "data": execution.dict()
         }
-        
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to start execution: {str(e)}")
+        logger.error(f"Plan execution failed: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/executions/{execution_id}")
+async def get_execution_status(execution_id: str):
+    """Get execution status."""
+    try:
+        execution = await agent.get_execution_status(execution_id)
+        if not execution:
+            raise HTTPException(status_code=404, detail="Execution not found")
+        
+        return {
+            "success": True,
+            "data": execution.dict()
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Failed to get execution status: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/executions/{execution_id}/cancel")
+async def cancel_execution(execution_id: str):
+    """Cancel an execution."""
+    try:
+        success = await agent.cancel_execution(execution_id)
+        if not success:
+            raise HTTPException(status_code=404, detail="Execution not found")
+        
+        return {
+            "success": True,
+            "message": "Execution cancelled"
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Failed to cancel execution: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/tools")
+async def list_tools():
+    """List available tools."""
+    try:
+        tools = tool_registry.list_tools()
+        return {
+            "success": True,
+            "data": [
+                {
+                    "name": tool.name,
+                    "description": tool.description,
+                    "parameters": tool.parameters
+                }
+                for tool in tools
+            ]
+        }
+    except Exception as e:
+        logger.error(f"Failed to list tools: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 @app.get("/connectors")
 async def list_connectors():
-    """List available connectors"""
-    return {
-        "connectors": [
-            {
-                "type": "postgres",
-                "name": "PostgreSQL",
-                "capabilities": ["read", "write", "schema", "migration"]
-            },
-            {
-                "type": "mysql",
-                "name": "MySQL",
-                "capabilities": ["read", "write", "schema", "migration"]
-            },
-            {
-                "type": "mongo",
-                "name": "MongoDB",
-                "capabilities": ["read", "write", "schema"]
-            },
-            {
-                "type": "snowflake",
-                "name": "Snowflake",
-                "capabilities": ["read", "write", "schema", "migration"]
-            },
-            {
-                "type": "databricks_sql",
-                "name": "Databricks SQL",
-                "capabilities": ["read", "write", "schema"]
-            },
-            {
-                "type": "databricks_jobs",
-                "name": "Databricks Jobs",
-                "capabilities": ["pipeline"]
-            },
-            {
-                "type": "airflow",
-                "name": "Apache Airflow",
-                "capabilities": ["pipeline", "dag"]
-            },
-            {
-                "type": "supabase",
-                "name": "Supabase",
-                "capabilities": ["read", "write", "schema"]
-            }
-        ]
-    }
-
-
-@app.post("/connectors/test")
-async def test_connector(
-    connector_type: str,
-    config: Dict[str, Any]
-) -> Dict[str, Any]:
-    """Test a connector configuration"""
+    """List available connectors."""
     try:
-        result = await tool_registry.test_connection(connector_type, config)
-        return result
+        connectors = connector_registry.list_connectors()
+        return {
+            "success": True,
+            "data": [
+                {
+                    "type": connector.type,
+                    "name": connector.name,
+                    "capabilities": connector.capabilities
+                }
+                for connector in connectors
+            ]
+        }
     except Exception as e:
-        raise HTTPException(status_code=400, detail=f"Connection test failed: {str(e)}")
-
-
-@app.get("/connectors/{connector_type}/schema")
-async def get_schema(
-    connector_type: str,
-    database: str = None,
-    table: str = None
-) -> Dict[str, Any]:
-    """Get schema information from a connector"""
-    try:
-        # TODO: Get actual config from database
-        config = {}
-        result = await tool_registry.get_schema(connector_type, config, database, table)
-        return result
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=f"Failed to get schema: {str(e)}")
-
-
-@app.post("/connectors/{connector_type}/query")
-async def execute_query(
-    connector_type: str,
-    query: str,
-    config: Dict[str, Any] = {}
-) -> Dict[str, Any]:
-    """Execute a query on a connector"""
-    try:
-        result = await tool_registry.execute_query(connector_type, config, query)
-        return result
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=f"Query execution failed: {str(e)}")
+        logger.error(f"Failed to list connectors: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 if __name__ == "__main__":
     uvicorn.run(
         "forge_agent.main:app",
         host="0.0.0.0",
-        port=int(os.getenv("AGENT_PORT", "8001")),
-        reload=True
+        port=8001,
+        reload=True,
+        log_level="info"
     )

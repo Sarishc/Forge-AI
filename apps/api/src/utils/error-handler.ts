@@ -1,67 +1,83 @@
 import { FastifyError, FastifyRequest, FastifyReply } from 'fastify';
 import { ZodError } from 'zod';
 import { Prisma } from '@prisma/client';
-import { logger } from './logger';
+import { ApiResponse } from '@forge/shared';
 
-export const errorHandler = (
-  error: FastifyError,
-  request: FastifyRequest,
-  reply: FastifyReply
-) => {
-  logger.error(error);
+export function setupErrorHandler(logger: any) {
+  return async (error: FastifyError, request: FastifyRequest, reply: FastifyReply) => {
+    logger.error(error);
 
-  // Zod validation errors
-  if (error instanceof ZodError) {
-    return reply.code(400).send({
-      error: 'Validation Error',
-      message: 'Invalid request data',
-      details: error.errors,
-    });
-  }
-
-  // Prisma errors
-  if (error instanceof Prisma.PrismaClientKnownRequestError) {
-    switch (error.code) {
-      case 'P2002':
-        return reply.code(409).send({
-          error: 'Conflict',
-          message: 'Resource already exists',
-        });
-      case 'P2025':
-        return reply.code(404).send({
-          error: 'Not Found',
-          message: 'Resource not found',
-        });
-      default:
-        return reply.code(500).send({
-          error: 'Database Error',
-          message: 'An unexpected database error occurred',
-        });
+    // Zod validation errors
+    if (error instanceof ZodError) {
+      return reply.status(400).send({
+        success: false,
+        error: 'Validation Error',
+        message: 'Invalid request data',
+        details: error.errors.map(err => ({
+          field: err.path.join('.'),
+          message: err.message
+        }))
+      } as ApiResponse);
     }
-  }
 
-  // JWT errors
-  if (error.code === 'FST_JWT_NO_AUTHORIZATION_IN_HEADER') {
-    return reply.code(401).send({
-      error: 'Unauthorized',
-      message: 'No authorization header provided',
-    });
-  }
+    // Prisma errors
+    if (error instanceof Prisma.PrismaClientKnownRequestError) {
+      switch (error.code) {
+        case 'P2002':
+          return reply.status(409).send({
+            success: false,
+            error: 'Conflict',
+            message: 'Resource already exists'
+          } as ApiResponse);
+        case 'P2025':
+          return reply.status(404).send({
+            success: false,
+            error: 'Not Found',
+            message: 'Resource not found'
+          } as ApiResponse);
+        default:
+          return reply.status(500).send({
+            success: false,
+            error: 'Database Error',
+            message: 'An unexpected database error occurred'
+          } as ApiResponse);
+      }
+    }
 
-  if (error.code === 'FST_JWT_AUTHORIZATION_TOKEN_INVALID') {
-    return reply.code(401).send({
-      error: 'Unauthorized',
-      message: 'Invalid or expired token',
-    });
-  }
+    // JWT errors
+    if (error.code === 'FST_JWT_NO_AUTHORIZATION_IN_HEADER') {
+      return reply.status(401).send({
+        success: false,
+        error: 'Unauthorized',
+        message: 'No authorization token provided'
+      } as ApiResponse);
+    }
 
-  // Default error response
-  const statusCode = error.statusCode || 500;
-  const message = statusCode === 500 ? 'Internal Server Error' : error.message;
+    if (error.code === 'FST_JWT_AUTHORIZATION_TOKEN_INVALID') {
+      return reply.status(401).send({
+        success: false,
+        error: 'Unauthorized',
+        message: 'Invalid authorization token'
+      } as ApiResponse);
+    }
 
-  return reply.code(statusCode).send({
-    error: error.name || 'Error',
-    message,
-    ...(process.env.NODE_ENV === 'development' && { stack: error.stack }),
-  });
-};
+    // Rate limit errors
+    if (error.statusCode === 429) {
+      return reply.status(429).send({
+        success: false,
+        error: 'Too Many Requests',
+        message: 'Rate limit exceeded'
+      } as ApiResponse);
+    }
+
+    // Default error response
+    const statusCode = error.statusCode || 500;
+    const message = error.message || 'Internal Server Error';
+
+    return reply.status(statusCode).send({
+      success: false,
+      error: statusCode >= 500 ? 'Internal Server Error' : 'Bad Request',
+      message: statusCode >= 500 ? 'An unexpected error occurred' : message
+    } as ApiResponse);
+  };
+}

@@ -1,29 +1,26 @@
-version: '3.8'
-
 services:
-  # Database
+  # Database Services
   postgres:
-    image: postgres:15
-    container_name: forge-postgres
+    image: pgvector/pgvector:pg16
     environment:
-      POSTGRES_DB: forge
-      POSTGRES_USER: forge
-      POSTGRES_PASSWORD: forge123
+      POSTGRES_DB: forge_ai
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./db/seeds:/docker-entrypoint-initdb.d
+      - ./db/seeds/init.sql:/docker-entrypoint-initdb.d/init.sql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U forge -d forge"]
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 10s
       timeout: 5s
       retries: 5
+    networks:
+      - forge-network
 
-  # Redis
   redis:
     image: redis:7-alpine
-    container_name: forge-redis
     ports:
       - "6379:6379"
     volumes:
@@ -33,14 +30,15 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+    networks:
+      - forge-network
 
-  # MinIO (S3-like storage)
+  # Object Storage
   minio:
     image: minio/minio:latest
-    container_name: forge-minio
     environment:
       MINIO_ROOT_USER: minioadmin
-      MINIO_ROOT_PASSWORD: minioadmin123
+      MINIO_ROOT_PASSWORD: minioadmin
     ports:
       - "9000:9000"
       - "9001:9001"
@@ -52,35 +50,36 @@ services:
       interval: 30s
       timeout: 20s
       retries: 3
+    networks:
+      - forge-network
 
-  # MySQL
+  # Data Sources for Demo
   mysql:
     image: mysql:8.0
-    container_name: forge-mysql
     environment:
-      MYSQL_ROOT_PASSWORD: mysql123
-      MYSQL_DATABASE: forge_demo
-      MYSQL_USER: forge
-      MYSQL_PASSWORD: forge123
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: demo_db
+      MYSQL_USER: demo_user
+      MYSQL_PASSWORD: demo_pass
     ports:
       - "3306:3306"
     volumes:
       - mysql_data:/var/lib/mysql
-      - ./db/seeds/mysql:/docker-entrypoint-initdb.d
+      - ./db/seeds/mysql/init.sql:/docker-entrypoint-initdb.d/init.sql
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
       interval: 10s
       timeout: 5s
       retries: 5
+    networks:
+      - forge-network
 
-  # MongoDB
   mongo:
     image: mongo:7
-    container_name: forge-mongo
     environment:
-      MONGO_INITDB_ROOT_USERNAME: admin
-      MONGO_INITDB_ROOT_PASSWORD: admin123
-      MONGO_INITDB_DATABASE: forge_demo
+      MONGO_INITDB_ROOT_USERNAME: root
+      MONGO_INITDB_ROOT_PASSWORD: root
+      MONGO_INITDB_DATABASE: demo_db
     ports:
       - "27017:27017"
     volumes:
@@ -90,108 +89,123 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+    networks:
+      - forge-network
 
-  # Temporal Server
+  # Temporal Services
   temporal:
     image: temporalio/auto-setup:1.22.0
-    container_name: forge-temporal
     environment:
       - DB=postgresql
       - DB_PORT=5432
-      - POSTGRES_USER=forge
-      - POSTGRES_PWD=forge123
+      - POSTGRES_USER=postgres
+      - POSTGRES_PWD=postgres
       - POSTGRES_SEEDS=postgres
+      - POSTGRES_DB=temporal
       - DYNAMIC_CONFIG_FILE_PATH=config/dynamicconfig/development-sql.yaml
     ports:
       - "7233:7233"
+    volumes:
+      - ./infra/docker/temporal/development-sql.yaml:/etc/temporal/config/dynamicconfig/development-sql.yaml
     depends_on:
       postgres:
         condition: service_healthy
-    volumes:
-      - ./infra/docker/temporal:/etc/temporal/config/dynamicconfig
-    healthcheck:
-      test: ["CMD", "temporal", "workflow", "list", "--address", "localhost:7233"]
-      interval: 30s
-      timeout: 10s
-      retries: 5
+    networks:
+      - forge-network
 
-  # Temporal UI
   temporal-ui:
     image: temporalio/ui:2.21.3
-    container_name: forge-temporal-ui
     environment:
       - TEMPORAL_ADDRESS=temporal:7233
-      - TEMPORAL_CORS_ORIGINS=http://localhost:3000
     ports:
       - "8080:8080"
     depends_on:
-      temporal:
-        condition: service_healthy
+      - temporal
+    networks:
+      - forge-network
 
-  # Airflow
+  # Airflow Services
   airflow-webserver:
-    image: apache/airflow:2.8.0
-    container_name: forge-airflow-webserver
+    image: apache/airflow:2.7.3-python3.11
     environment:
       - AIRFLOW__CORE__EXECUTOR=LocalExecutor
-      - AIRFLOW__DATABASE__SQL_ALCHEMY_CONN=postgresql+psycopg2://forge:forge123@postgres:5432/forge
-      - AIRFLOW__CORE__DAGS_FOLDER=/opt/airflow/dags
+      - AIRFLOW__DATABASE__SQL_ALCHEMY_CONN=postgresql+psycopg2://postgres:postgres@postgres:5432/airflow
       - AIRFLOW__CORE__LOAD_EXAMPLES=False
+      - AIRFLOW__CORE__DAGS_FOLDER=/opt/airflow/dags
+      - AIRFLOW__CORE__PLUGINS_FOLDER=/opt/airflow/plugins
       - AIRFLOW__WEBSERVER__EXPOSE_CONFIG=True
-      - AIRFLOW__WEBSERVER__WEB_SERVER_PORT=8080
-      - _AIRFLOW_DB_UPGRADE=true
-      - _AIRFLOW_WWW_USER_CREATE=true
-      - _AIRFLOW_WWW_USER_USERNAME=admin
-      - _AIRFLOW_WWW_USER_PASSWORD=admin
+      - AIRFLOW__WEBSERVER__EXPOSE_HOSTNAME=True
+      - AIRFLOW__WEBSERVER__EXPOSE_PORT=8080
+      - AIRFLOW__WEBSERVER__SECRET_KEY=your-secret-key
+      - AIRFLOW__CORE__FERNET_KEY=your-fernet-key
     ports:
       - "8081:8080"
     volumes:
       - ./airflow-dags:/opt/airflow/dags
       - airflow_logs:/opt/airflow/logs
+      - airflow_plugins:/opt/airflow/plugins
     depends_on:
       postgres:
         condition: service_healthy
     command: webserver
-    healthcheck:
-      test: ["CMD", "curl", "--fail", "http://localhost:8080/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 5
+    networks:
+      - forge-network
 
   airflow-scheduler:
-    image: apache/airflow:2.8.0
-    container_name: forge-airflow-scheduler
+    image: apache/airflow:2.7.3-python3.11
     environment:
       - AIRFLOW__CORE__EXECUTOR=LocalExecutor
-      - AIRFLOW__DATABASE__SQL_ALCHEMY_CONN=postgresql+psycopg2://forge:forge123@postgres:5432/forge
-      - AIRFLOW__CORE__DAGS_FOLDER=/opt/airflow/dags
+      - AIRFLOW__DATABASE__SQL_ALCHEMY_CONN=postgresql+psycopg2://postgres:postgres@postgres:5432/airflow
       - AIRFLOW__CORE__LOAD_EXAMPLES=False
+      - AIRFLOW__CORE__DAGS_FOLDER=/opt/airflow/dags
+      - AIRFLOW__CORE__PLUGINS_FOLDER=/opt/airflow/plugins
+      - AIRFLOW__WEBSERVER__SECRET_KEY=your-secret-key
+      - AIRFLOW__CORE__FERNET_KEY=your-fernet-key
     volumes:
       - ./airflow-dags:/opt/airflow/dags
       - airflow_logs:/opt/airflow/logs
+      - airflow_plugins:/opt/airflow/plugins
     depends_on:
       postgres:
         condition: service_healthy
     command: scheduler
+    networks:
+      - forge-network
 
-  # API Gateway
+  # Lineage Services
+  marquez:
+    image: marquezproject/marquez:latest
+    environment:
+      - MARQUEZ_DB_HOST=postgres
+      - MARQUEZ_DB_PORT=5432
+      - MARQUEZ_DB_NAME=marquez
+      - MARQUEZ_DB_USER=postgres
+      - MARQUEZ_DB_PASSWORD=postgres
+    ports:
+      - "3001:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - forge-network
+
+  # Application Services
   api:
     build:
       context: .
       dockerfile: apps/api/Dockerfile
-    container_name: forge-api
     environment:
       - NODE_ENV=development
-      - DATABASE_URL=postgresql://forge:forge123@postgres:5432/forge
+      - DATABASE_URL=postgresql://postgres:postgres@postgres:5432/forge_ai
       - REDIS_URL=redis://redis:6379
-      - JWT_ACCESS_SECRET=your-access-secret-key-here
-      - JWT_REFRESH_SECRET=your-refresh-secret-key-here
-      - API_PORT=8000
-      - API_HOST=0.0.0.0
+      - JWT_ACCESS_SECRET=your-access-secret-here
+      - JWT_REFRESH_SECRET=your-refresh-secret-here
       - MINIO_ENDPOINT=minio:9000
       - MINIO_ACCESS_KEY=minioadmin
-      - MINIO_SECRET_KEY=minioadmin123
+      - MINIO_SECRET_KEY=minioadmin
       - TEMPORAL_ADDRESS=temporal:7233
+      - MARQUEZ_URL=http://marquez:8080
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
     ports:
       - "8000:8000"
     depends_on:
@@ -199,28 +213,48 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-      minio:
-        condition: service_healthy
       temporal:
-        condition: service_healthy
+        condition: service_started
     volumes:
       - ./apps/api:/app
       - /app/node_modules
-    command: sh -c "cd apps/api && pnpm install && pnpm run db:push && pnpm run db:seed && pnpm run dev"
+    networks:
+      - forge-network
 
-  # AI Agent
+  orchestrator:
+    build:
+      context: .
+      dockerfile: apps/orchestrator/Dockerfile
+    environment:
+      - NODE_ENV=development
+      - DATABASE_URL=postgresql://postgres:postgres@postgres:5432/forge_ai
+      - REDIS_URL=redis://redis:6379
+      - TEMPORAL_ADDRESS=temporal:7233
+      - FORGE_RUNNER=${FORGE_RUNNER:-temporal}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      temporal:
+        condition: service_started
+    volumes:
+      - ./apps/orchestrator:/app
+      - /app/node_modules
+    networks:
+      - forge-network
+
   agent:
     build:
       context: .
       dockerfile: apps/agent/Dockerfile
-    container_name: forge-agent
     environment:
-      - PYTHONPATH=/app
-      - AGENT_PORT=8001
-      - AGENT_HOST=0.0.0.0
-      - OPENAI_API_KEY=${OPENAI_API_KEY:-demo-key}
-      - DATABASE_URL=postgresql://forge:forge123@postgres:5432/forge
+      - DATABASE_URL=postgresql://postgres:postgres@postgres:5432/forge_ai
       - REDIS_URL=redis://redis:6379
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - FORGE_MODEL_LIGHT=${FORGE_MODEL_LIGHT:-gpt-3.5-turbo}
+      - FORGE_MODEL_HEAVY=${FORGE_MODEL_HEAVY:-gpt-4}
+      - ANOMALY_DETECTOR=${ANOMALY_DETECTOR:-true}
     ports:
       - "8001:8001"
     depends_on:
@@ -230,77 +264,134 @@ services:
         condition: service_healthy
     volumes:
       - ./apps/agent:/app
-    command: sh -c "cd apps/agent && poetry install && poetry run python -m uvicorn forge_agent.main:app --host 0.0.0.0 --port 8001 --reload"
+    networks:
+      - forge-network
 
-  # Orchestrator (Temporal Worker)
-  orchestrator:
-    build:
-      context: .
-      dockerfile: apps/orchestrator/Dockerfile
-    container_name: forge-orchestrator
-    environment:
-      - NODE_ENV=development
-      - DATABASE_URL=postgresql://forge:forge123@postgres:5432/forge
-      - REDIS_URL=redis://redis:6379
-      - TEMPORAL_ADDRESS=temporal:7233
-      - TEMPORAL_NAMESPACE=default
-      - FORGE_RUNNER=temporal
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      temporal:
-        condition: service_healthy
-      api:
-        condition: service_started
-    volumes:
-      - ./apps/orchestrator:/app
-      - /app/node_modules
-    command: sh -c "cd apps/orchestrator && pnpm install && pnpm run dev"
-
-  # Workers
   workers:
     build:
       context: .
       dockerfile: apps/workers/Dockerfile
-    container_name: forge-workers
     environment:
       - NODE_ENV=development
-      - DATABASE_URL=postgresql://forge:forge123@postgres:5432/forge
+      - DATABASE_URL=postgresql://postgres:postgres@postgres:5432/forge_ai
       - REDIS_URL=redis://redis:6379
+      - MOCK_SNOWFLAKE=${MOCK_SNOWFLAKE:-true}
+      - MOCK_DATABRICKS=${MOCK_DATABRICKS:-true}
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
-      api:
-        condition: service_started
     volumes:
       - ./apps/workers:/app
       - /app/node_modules
-    command: sh -c "cd apps/workers && pnpm install && pnpm run dev"
+    networks:
+      - forge-network
 
-  # Web App
   web:
     build:
       context: .
       dockerfile: apps/web/Dockerfile
-    container_name: forge-web
     environment:
       - NODE_ENV=development
       - NEXT_PUBLIC_API_URL=http://localhost:8000
-      - NEXTAUTH_SECRET=your-nextauth-secret-here
+      - NEXTAUTH_URL=http://localhost:3000
+      - NEXTAUTH_SECRET=your-nextauth-secret
     ports:
       - "3000:3000"
     depends_on:
-      api:
-        condition: service_started
+      - api
     volumes:
       - ./apps/web:/app
       - /app/node_modules
       - /app/.next
-    command: sh -c "cd apps/web && pnpm install && pnpm run dev"
+    networks:
+      - forge-network
+
+  # CDC Services (Optional)
+  debezium:
+    image: debezium/connect:2.4
+    environment:
+      - BOOTSTRAP_SERVERS=kafka:9092
+      - GROUP_ID=1
+      - CONFIG_STORAGE_TOPIC=my_connect_configs
+      - OFFSET_STORAGE_TOPIC=my_connect_offsets
+      - STATUS_STORAGE_TOPIC=my_connect_statuses
+      - CONFIG_STORAGE_REPLICATION_FACTOR=1
+      - OFFSET_STORAGE_REPLICATION_FACTOR=1
+      - STATUS_STORAGE_REPLICATION_FACTOR=1
+    ports:
+      - "8083:8083"
+    depends_on:
+      - kafka
+      - zookeeper
+    networks:
+      - forge-network
+
+  kafka:
+    image: confluentinc/cp-kafka:7.4.0
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+    ports:
+      - "9092:9092"
+    depends_on:
+      - zookeeper
+    networks:
+      - forge-network
+
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.4.0
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    ports:
+      - "2181:2181"
+    networks:
+      - forge-network
+
+  # Monitoring Services
+  prometheus:
+    image: prom/prometheus:latest
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./infra/docker/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus_data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+      - '--web.enable-lifecycle'
+    networks:
+      - forge-network
+
+  grafana:
+    image: grafana/grafana:latest
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+    ports:
+      - "3001:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./infra/docker/grafana/provisioning:/etc/grafana/provisioning
+    depends_on:
+      - prometheus
+    networks:
+      - forge-network
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.49
+    environment:
+      - COLLECTOR_OTLP_ENABLED=true
+    ports:
+      - "16686:16686"
+      - "14268:14268"
+    networks:
+      - forge-network
 
 volumes:
   postgres_data:
@@ -309,7 +400,10 @@ volumes:
   mysql_data:
   mongo_data:
   airflow_logs:
+  airflow_plugins:
+  prometheus_data:
+  grafana_data:
 
 networks:
-  default:
-    name: forge-network
+  forge-network:
+    driver: bridge

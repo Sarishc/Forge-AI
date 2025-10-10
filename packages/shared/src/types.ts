@@ -1,194 +1,181 @@
-import { z } from 'zod';
+export type UserRole = 'Owner' | 'Admin' | 'Operator' | 'Viewer';
+export type ConnectorType = 
+  | 'SNOWFLAKE'
+  | 'DATABRICKS_SQL'
+  | 'DATABRICKS_JOBS'
+  | 'POSTGRES'
+  | 'MYSQL'
+  | 'MONGODB'
+  | 'SUPABASE'
+  | 'AIRFLOW'
+  | 'DEBEZIUM'
+  | 'AIRBYTE';
 
-// Base types
-export const TenantSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  slug: z.string(),
-  plan: z.enum(['free', 'pro', 'enterprise']),
-  createdAt: z.date(),
-  updatedAt: z.date(),
-});
+export type JobType = 
+  | 'MIGRATION_EXPAND_CONTRACT'
+  | 'BACKFILL_CHUNKED'
+  | 'PIPELINE_CREATE_OR_EDIT'
+  | 'DQ_CHECKS'
+  | 'DEBUG_FIX'
+  | 'CDC_INGEST';
 
-export const UserSchema = z.object({
-  id: z.string(),
-  tenantId: z.string(),
-  email: z.string().email(),
-  name: z.string(),
-  role: z.enum(['OWNER', 'ADMIN', 'OPERATOR', 'VIEWER']),
-  createdAt: z.date(),
-  updatedAt: z.date(),
-});
+export type JobStatus = 
+  | 'Pending'
+  | 'Planning'
+  | 'WaitingApproval'
+  | 'Running'
+  | 'Completed'
+  | 'Failed'
+  | 'Cancelled';
 
-export const ProjectSchema = z.object({
-  id: z.string(),
-  tenantId: z.string(),
-  name: z.string(),
-  env: z.enum(['DEV', 'STAGING', 'PROD']),
-  createdAt: z.date(),
-  updatedAt: z.date(),
-});
+export type RunStatus = 
+  | 'Pending'
+  | 'Running'
+  | 'Completed'
+  | 'Failed'
+  | 'Cancelled';
 
-export const CredentialSchema = z.object({
-  id: z.string(),
-  tenantId: z.string(),
-  type: z.enum([
-    'SNOWFLAKE',
-    'DATABRICKS_SQL',
-    'DATABRICKS_JOBS',
-    'POSTGRES',
-    'MYSQL',
-    'MONGO',
-    'SUPABASE',
-    'AIRFLOW',
-  ]),
-  name: z.string(),
-  vaultRef: z.string(),
-  scopes: z.array(z.string()),
-  createdBy: z.string(),
-  createdAt: z.date(),
-  updatedAt: z.date(),
-});
+export type ApprovalStatus = 
+  | 'Pending'
+  | 'Approved'
+  | 'Rejected'
+  | 'Expired';
 
-export const JobSchema = z.object({
-  id: z.string(),
-  projectId: z.string(),
-  type: z.enum([
-    'PIPELINE_CREATE',
-    'PIPELINE_EDIT',
-    'MIGRATION',
-    'BACKFILL',
-    'DQ_CHECK',
-    'DEBUG',
-    'ADHOC',
-  ]),
-  title: z.string(),
-  prompt: z.string(),
-  createdBy: z.string(),
-  status: z.enum(['PENDING', 'RUNNING', 'COMPLETED', 'FAILED', 'CANCELLED']),
-  createdAt: z.date(),
-  updatedAt: z.date(),
-});
+export type ApprovalType = 
+  | 'SafeMode'
+  | 'Policy'
+  | 'Manual';
 
-export const RunSchema = z.object({
-  id: z.string(),
-  jobId: z.string(),
-  status: z.enum(['PENDING', 'RUNNING', 'PAUSED', 'COMPLETED', 'FAILED', 'CANCELLED']),
-  startedAt: z.date().nullable(),
-  endedAt: z.date().nullable(),
-  planJson: z.any().nullable(),
-  diffText: z.string().nullable(),
-  logsRef: z.string().nullable(),
-  artifactsRef: z.string().nullable(),
-  safeMode: z.boolean(),
-  riskLevel: z.enum(['LOW', 'MEDIUM', 'HIGH']),
-  createdAt: z.date(),
-  updatedAt: z.date(),
-});
+export type EventType = 
+  | 'JobCreated'
+  | 'JobStarted'
+  | 'JobCompleted'
+  | 'JobFailed'
+  | 'ApprovalRequired'
+  | 'ApprovalGranted'
+  | 'ApprovalRejected'
+  | 'AnomalyDetected'
+  | 'QuotaExceeded';
 
-export const ApprovalSchema = z.object({
-  id: z.string(),
-  runId: z.string(),
-  step: z.string(),
-  status: z.enum(['PENDING', 'APPROVED', 'REJECTED']),
-  approverId: z.string().nullable(),
-  reason: z.string().nullable(),
-  proposedActionsJson: z.any(),
-  createdAt: z.date(),
-  updatedAt: z.date(),
-});
+export interface TaskPlan {
+  summary: string;
+  actions: Action[];
+  risk_level: 'low' | 'medium' | 'high';
+  requires_approval: boolean;
+  proposed_actions: ProposedAction[];
+  estimated_duration?: number;
+  estimated_cost?: number;
+  dependencies?: string[];
+}
 
-// Task Plan types (from Python agent)
-export const ActionSchema = z.object({
-  type: z.enum([
-    'MIGRATION_EXPAND_CONTRACT',
-    'BACKFILL_CHUNKED',
-    'PIPELINE_CREATE_OR_EDIT',
-    'DQ_CHECKS',
-    'DEBUG_FIX',
-  ]),
-  config: z.any(),
-  requiresApproval: z.boolean(),
-});
+export interface Action {
+  id: string;
+  type: JobType;
+  description: string;
+  config: Record<string, any>;
+  dependencies?: string[];
+  retry_policy?: RetryPolicy;
+}
 
-export const TaskPlanSchema = z.object({
-  summary: z.string(),
-  actions: z.array(ActionSchema),
-  riskLevel: z.enum(['low', 'medium', 'high']),
-  requiresApproval: z.boolean(),
-  proposedActions: z.array(z.any()),
-});
+export interface ProposedAction {
+  id: string;
+  type: string;
+  description: string;
+  sql?: string;
+  ddl?: string;
+  dag?: string;
+  impact_estimate: {
+    rows_affected?: number;
+    tables_affected?: string[];
+    downtime?: number;
+  };
+}
 
-// API Request/Response types
-export const CreateJobRequestSchema = z.object({
-  projectId: z.string(),
-  type: z.enum([
-    'PIPELINE_CREATE',
-    'PIPELINE_EDIT',
-    'MIGRATION',
-    'BACKFILL',
-    'DQ_CHECK',
-    'DEBUG',
-    'ADHOC',
-  ]),
-  prompt: z.string(),
-  safeMode: z.boolean().optional().default(true),
-});
+export interface RetryPolicy {
+  max_attempts: number;
+  backoff_multiplier: number;
+  max_delay: number;
+}
 
-export const CreateCredentialRequestSchema = z.object({
-  type: z.enum([
-    'SNOWFLAKE',
-    'DATABRICKS_SQL',
-    'DATABRICKS_JOBS',
-    'POSTGRES',
-    'MYSQL',
-    'MONGO',
-    'SUPABASE',
-    'AIRFLOW',
-  ]),
-  name: z.string(),
-  vaultRef: z.string(),
-  scopes: z.array(z.string()).default([]),
-});
+export interface MemoryItem {
+  id: string;
+  kind: 'schema' | 'run' | 'error' | 'fix' | 'dq_rule';
+  content: string;
+  metadata: Record<string, any>;
+  embedding?: number[];
+}
 
-export const LoginRequestSchema = z.object({
-  email: z.string().email(),
-  password: z.string().min(1),
-});
+export interface LineageEvent {
+  eventType: string;
+  eventTime: string;
+  run: {
+    runId: string;
+    facets: Record<string, any>;
+  };
+  job: {
+    namespace: string;
+    name: string;
+    facets: Record<string, any>;
+  };
+  inputs?: Array<{
+    namespace: string;
+    name: string;
+    facets: Record<string, any>;
+  }>;
+  outputs?: Array<{
+    namespace: string;
+    name: string;
+    facets: Record<string, any>;
+  }>;
+}
 
-export const LoginResponseSchema = z.object({
-  accessToken: z.string(),
-  refreshToken: z.string(),
-  user: UserSchema,
-  tenant: TenantSchema,
-});
+export interface Quota {
+  key: string;
+  limit: number;
+  window: 'hour' | 'day' | 'month';
+  current_usage?: number;
+}
 
-export const ApprovalRequestSchema = z.object({
-  approvalId: z.string(),
-  status: z.enum(['APPROVED', 'REJECTED']),
-  reason: z.string().optional(),
-});
+export interface NotificationRule {
+  event_type: EventType;
+  channels: string[];
+  conditions?: Record<string, any>;
+}
 
-// WebSocket event types
-export const WebSocketEventSchema = z.object({
-  type: z.string(),
-  payload: z.any(),
-  timestamp: z.date(),
-});
+export interface Policy {
+  name: string;
+  description: string;
+  rules: PolicyRule[];
+  conditions: Record<string, any>;
+}
 
-// Type exports
-export type Tenant = z.infer<typeof TenantSchema>;
-export type User = z.infer<typeof UserSchema>;
-export type Project = z.infer<typeof ProjectSchema>;
-export type Credential = z.infer<typeof CredentialSchema>;
-export type Job = z.infer<typeof JobSchema>;
-export type Run = z.infer<typeof RunSchema>;
-export type Approval = z.infer<typeof ApprovalSchema>;
-export type Action = z.infer<typeof ActionSchema>;
-export type TaskPlan = z.infer<typeof TaskPlanSchema>;
-export type CreateJobRequest = z.infer<typeof CreateJobRequestSchema>;
-export type CreateCredentialRequest = z.infer<typeof CreateCredentialRequestSchema>;
-export type LoginRequest = z.infer<typeof LoginRequestSchema>;
-export type LoginResponse = z.infer<typeof LoginResponseSchema>;
-export type ApprovalRequest = z.infer<typeof ApprovalRequestSchema>;
-export type WebSocketEvent = z.infer<typeof WebSocketEventSchema>;
+export interface PolicyRule {
+  action: string;
+  resource: string;
+  conditions: Record<string, any>;
+  requires_approval: boolean;
+  approvers?: string[];
+}
+
+export interface WebSocketMessage {
+  type: EventType;
+  data: any;
+  timestamp: string;
+  tenant_id: string;
+}
+
+export interface ApiResponse<T = any> {
+  success: boolean;
+  data?: T;
+  error?: string;
+  message?: string;
+}
+
+export interface PaginatedResponse<T> extends ApiResponse<T[]> {
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    pages: number;
+  };
+}

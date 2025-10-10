@@ -4,222 +4,237 @@ import bcrypt from 'bcryptjs';
 const prisma = new PrismaClient();
 
 async function main() {
-  console.log('🌱 Starting seed...');
+  console.log('🌱 Seeding database...');
 
-  // Create demo tenant
+  // Create Acme tenant
   const tenant = await prisma.tenant.upsert({
-    where: { slug: 'acme' },
+    where: { slug: 'acme-corp' },
     update: {},
     create: {
-      id: 'tenant_acme',
       name: 'Acme Corporation',
-      slug: 'acme',
-      plan: 'pro',
-    },
+      slug: 'acme-corp'
+    }
   });
 
   console.log(`✅ Created tenant: ${tenant.name}`);
 
-  // Create demo user
-  const passwordHash = await bcrypt.hash('forgeadmin', 12);
+  // Create admin user
+  const hashedPassword = await bcrypt.hash('forgeadmin', 10);
   const user = await prisma.user.upsert({
-    where: { 
-      tenantId_email: {
-        tenantId: tenant.id,
-        email: 'admin@acme.test'
-      }
-    },
+    where: { email: 'admin@acme.test' },
     update: {},
     create: {
-      id: 'user_admin',
-      tenantId: tenant.id,
       email: 'admin@acme.test',
       name: 'Admin User',
-      role: 'OWNER',
-      passwordHash,
-    },
+      role: 'Owner',
+      tenantId: tenant.id,
+      password: hashedPassword
+    }
   });
 
   console.log(`✅ Created user: ${user.email}`);
 
-  // Create demo projects
-  const devProject = await prisma.project.upsert({
-    where: {
-      tenantId_name: {
-        tenantId: tenant.id,
-        name: 'Development'
-      }
-    },
+  // Create sample project
+  const project = await prisma.project.upsert({
+    where: { id: 'demo-project' },
     update: {},
     create: {
-      id: 'project_dev',
-      tenantId: tenant.id,
-      name: 'Development',
-      env: 'DEV',
-    },
+      id: 'demo-project',
+      name: 'Demo Project',
+      description: 'Sample project for demonstration',
+      tenantId: tenant.id
+    }
   });
 
-  const stagingProject = await prisma.project.upsert({
-    where: {
-      tenantId_name: {
-        tenantId: tenant.id,
-        name: 'Staging'
-      }
-    },
+  console.log(`✅ Created project: ${project.name}`);
+
+  // Create sample credentials
+  const postgresCredential = await prisma.credential.upsert({
+    where: { id: 'postgres-demo' },
     update: {},
     create: {
-      id: 'project_staging',
-      tenantId: tenant.id,
-      name: 'Staging',
-      env: 'STAGING',
-    },
-  });
-
-  console.log(`✅ Created projects: ${devProject.name}, ${stagingProject.name}`);
-
-  // Create demo credentials
-  const postgresCred = await prisma.credential.upsert({
-    where: {
-      tenantId_name: {
-        tenantId: tenant.id,
-        name: 'PostgreSQL Demo'
-      }
-    },
-    update: {},
-    create: {
-      id: 'cred_postgres',
-      tenantId: tenant.id,
-      type: 'POSTGRES',
+      id: 'postgres-demo',
       name: 'PostgreSQL Demo',
-      vaultRef: 'vault://postgres-demo-creds',
-      scopes: ['read', 'write', 'schema', 'migration'],
-      createdBy: user.id,
-    },
-  });
-
-  const mysqlCred = await prisma.credential.upsert({
-    where: {
-      tenantId_name: {
-        tenantId: tenant.id,
-        name: 'MySQL Demo'
-      }
-    },
-    update: {},
-    create: {
-      id: 'cred_mysql',
-      tenantId: tenant.id,
-      type: 'MYSQL',
-      name: 'MySQL Demo',
-      vaultRef: 'vault://mysql-demo-creds',
-      scopes: ['read', 'write', 'schema', 'migration'],
-      createdBy: user.id,
-    },
-  });
-
-  const mongoCred = await prisma.credential.upsert({
-    where: {
-      tenantId_name: {
-        tenantId: tenant.id,
-        name: 'MongoDB Demo'
-      }
-    },
-    update: {},
-    create: {
-      id: 'cred_mongo',
-      tenantId: tenant.id,
-      type: 'MONGO',
-      name: 'MongoDB Demo',
-      vaultRef: 'vault://mongo-demo-creds',
-      scopes: ['read', 'write', 'schema'],
-      createdBy: user.id,
-    },
-  });
-
-  console.log(`✅ Created credentials: PostgreSQL, MySQL, MongoDB`);
-
-  // Create connector configurations
-  await prisma.connectorConfig.upsert({
-    where: { id: 'conn_postgres' },
-    update: {},
-    create: {
-      id: 'conn_postgres',
-      projectId: devProject.id,
-      credentialId: postgresCred.id,
-      kind: 'source',
-      configJson: {
+      type: 'POSTGRES',
+      vaultRef: 'vault://postgres-demo',
+      config: {
         host: 'postgres',
         port: 5432,
-        database: 'forge',
+        database: 'forge_ai',
         schema: 'public'
       },
-    },
+      tenantId: tenant.id,
+      projectId: project.id
+    }
   });
 
-  await prisma.connectorConfig.upsert({
-    where: { id: 'conn_mysql' },
+  const mysqlCredential = await prisma.credential.upsert({
+    where: { id: 'mysql-demo' },
     update: {},
     create: {
-      id: 'conn_mysql',
-      projectId: devProject.id,
-      credentialId: mysqlCred.id,
-      kind: 'destination',
-      configJson: {
+      id: 'mysql-demo',
+      name: 'MySQL Demo',
+      type: 'MYSQL',
+      vaultRef: 'vault://mysql-demo',
+      config: {
         host: 'mysql',
         port: 3306,
-        database: 'forge_demo'
+        database: 'demo_db',
+        schema: 'public'
       },
-    },
+      tenantId: tenant.id,
+      projectId: project.id
+    }
   });
 
-  console.log(`✅ Created connector configurations`);
+  const snowflakeCredential = await prisma.credential.upsert({
+    where: { id: 'snowflake-demo' },
+    update: {},
+    create: {
+      id: 'snowflake-demo',
+      name: 'Snowflake Demo (Mock)',
+      type: 'SNOWFLAKE',
+      vaultRef: 'vault://snowflake-demo',
+      config: {
+        account: 'demo-account',
+        warehouse: 'COMPUTE_WH',
+        database: 'DEMO_DB',
+        schema: 'PUBLIC'
+      },
+      tenantId: tenant.id,
+      projectId: project.id
+    }
+  });
 
-  // Create default policies
-  await prisma.policy.upsert({
-    where: {
-      tenantId_key: {
-        tenantId: tenant.id,
-        key: 'safeMode'
+  console.log(`✅ Created credentials: PostgreSQL, MySQL, Snowflake`);
+
+  // Create sample policies
+  const safeModePolicy = await prisma.policy.upsert({
+    where: { id: 'safe-mode-policy' },
+    update: {},
+    create: {
+      id: 'safe-mode-policy',
+      name: 'Safe Mode Policy',
+      description: 'Default safe mode policy for high-risk operations',
+      rules: {
+        "rules": [
+          {
+            "action": "MIGRATION_EXPAND_CONTRACT",
+            "resource": "*",
+            "conditions": {},
+            "requires_approval": true,
+            "approvers": ["admin@acme.test"]
+          },
+          {
+            "action": "BACKFILL_CHUNKED",
+            "resource": "*",
+            "conditions": {
+              "estimated_rows": {"gt": 100000}
+            },
+            "requires_approval": true,
+            "approvers": ["admin@acme.test"]
+          }
+        ]
+      },
+      tenantId: tenant.id
+    }
+  });
+
+  console.log(`✅ Created policy: ${safeModePolicy.name}`);
+
+  // Create sample quotas
+  const concurrencyQuota = await prisma.quota.upsert({
+    where: { 
+      key_tenantId: {
+        key: 'concurrency',
+        tenantId: tenant.id
       }
     },
     update: {},
     create: {
-      id: 'policy_safe_mode',
-      tenantId: tenant.id,
-      key: 'safeMode',
-      valueJson: {
-        ddl: 'require',
-        terminal: 'forbid',
-        backfillRowThreshold: 100000,
-        externalConnections: 'require'
-      },
-    },
+      key: 'concurrency',
+      limit: 5,
+      window: 'hour',
+      tenantId: tenant.id
+    }
   });
 
-  console.log(`✅ Created default policies`);
-
-  // Create sample jobs
-  const sampleJob = await prisma.job.upsert({
-    where: { id: 'job_sample' },
+  const tokenQuota = await prisma.quota.upsert({
+    where: { 
+      key_tenantId: {
+        key: 'tokens_per_hour',
+        tenantId: tenant.id
+      }
+    },
     update: {},
     create: {
-      id: 'job_sample',
-      projectId: devProject.id,
-      type: 'MIGRATION',
-      title: 'Add email index to users table',
-      prompt: 'Add a unique index on the email column of the users table and backfill any null values',
-      createdBy: user.id,
-      status: 'COMPLETED',
-    },
+      key: 'tokens_per_hour',
+      limit: 10000,
+      window: 'hour',
+      tenantId: tenant.id
+    }
   });
 
-  console.log(`✅ Created sample job: ${sampleJob.title}`);
+  console.log(`✅ Created quotas: concurrency, tokens_per_hour`);
 
-  console.log('🎉 Seed completed successfully!');
+  // Create sample notification settings
+  const slackNotification = await prisma.notificationSetting.upsert({
+    where: { id: 'slack-demo' },
+    update: {},
+    create: {
+      id: 'slack-demo',
+      channel: 'slack',
+      target: '#forge-alerts',
+      rules: {
+        "events": [
+          "job.failed",
+          "approval.required",
+          "anomaly.detected"
+        ]
+      },
+      tenantId: tenant.id
+    }
+  });
+
+  console.log(`✅ Created notification setting: Slack`);
+
+  // Create sample memory items
+  const schemaMemory = await prisma.memory.upsert({
+    where: { id: 'schema-demo' },
+    update: {},
+    create: {
+      id: 'schema-demo',
+      kind: 'schema',
+      content: 'Users table with columns: id, name, email, created_at',
+      metadata: {
+        "table": "users",
+        "columns": ["id", "name", "email", "created_at"],
+        "schema": "public"
+      },
+      tenantId: tenant.id,
+      projectId: project.id
+    }
+  });
+
+  console.log(`✅ Created memory item: schema`);
+
+  console.log('🎉 Database seeding completed!');
+  console.log('');
+  console.log('📋 Demo Credentials:');
+  console.log('  Email: admin@acme.test');
+  console.log('  Password: forgeadmin');
+  console.log('');
+  console.log('🔗 Access URLs:');
+  console.log('  Web UI: http://localhost:3000');
+  console.log('  API Docs: http://localhost:8000/docs');
+  console.log('  Temporal UI: http://localhost:8080');
+  console.log('  Airflow UI: http://localhost:8081');
+  console.log('  Marquez UI: http://localhost:3001');
 }
 
 main()
   .catch((e) => {
-    console.error('❌ Seed failed:', e);
+    console.error('❌ Seeding failed:', e);
     process.exit(1);
   })
   .finally(async () => {

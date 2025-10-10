@@ -1,12 +1,284 @@
-# Temporal development configuration for SQL
-system.forceSearchAttributesCacheRefreshOnRead:
-  - value: true
-  - constraints: {}
+# Temporal dynamic configuration for SQL database
+# This file configures Temporal to use PostgreSQL as the backend
 
-system.enableCrossNamespaceCommands:
-  - value: true
-  - constraints: {}
+system.forceSearchAttributesCacheRefreshOnRead: true
+system.enableReadFromClosedExecutionVisibilityArchival: true
+system.advancedVisibilityWritingMode: "on"
 
-system.enableReadFromClosedExecutionV2:
-  - value: true
-  - constraints: {}
+persistence.defaultStore: "postgres-default"
+persistence.postgres-default:
+  driverName: "postgres"
+  dataSourceName: "postgres://postgres:postgres@postgres:5432/temporal?sslmode=disable"
+  numHistoryShards: 4
+  maxQPS: 1000
+  maxConns: 100
+  maxConnLifetime: "1h"
+  maxIdleConns: 10
+  maxIdleConnsLifetime: "1h"
+  tls:
+    enabled: false
+
+clusterMetadata.default:
+  enableGlobalNamespace: false
+  failoverVersionIncrement: 10
+  masterClusterName: "active"
+  currentClusterName: "active"
+  clusterInformation:
+    active:
+      enabled: true
+      initialFailoverVersion: 1
+      rpcAddress: "127.0.0.1:7233"
+
+dcRedirectionPolicy:
+  policy: "noop"
+
+archival:
+  history:
+    state: "disabled"
+    enableRead: false
+  visibility:
+    state: "disabled"
+    enableRead: false
+
+publicClient:
+  hostPort: "0.0.0.0:7233"
+
+dynamicConfigClient:
+  filepath: "/etc/temporal/config/dynamicconfig/development-sql.yaml"
+  pollInterval: "10s"
+
+global:
+  membership:
+    maxJoinDuration: "30s"
+    broadcastAddress: "0.0.0.0"
+  pprof:
+    port: 8080
+  metrics:
+    prometheus:
+      timerType: "histogram"
+      listenAddress: "0.0.0.0:9090"
+  log:
+    level: "info"
+    output: "stdout"
+    format: "json"
+
+services:
+  frontend:
+    rpc:
+      grpcPort: 7233
+      membershipPort: 6933
+      bindOnLocalHost: false
+      bindOnIP: "0.0.0.0"
+    metrics:
+      prometheus:
+        timerType: "histogram"
+        listenAddress: "0.0.0.0:9090"
+    pprof:
+      port: 8080
+    clusterMetadata:
+      enableGlobalNamespace: false
+      failoverVersionIncrement: 10
+      masterClusterName: "active"
+      currentClusterName: "active"
+      clusterInformation:
+        active:
+          enabled: true
+          initialFailoverVersion: 1
+          rpcAddress: "127.0.0.1:7233"
+    dcRedirectionPolicy:
+      policy: "noop"
+    archival:
+      history:
+        state: "disabled"
+        enableRead: false
+      visibility:
+        state: "disabled"
+        enableRead: false
+    dynamicConfigClient:
+      filepath: "/etc/temporal/config/dynamicconfig/development-sql.yaml"
+      pollInterval: "10s"
+    membership:
+      maxJoinDuration: "30s"
+      broadcastAddress: "0.0.0.0"
+    log:
+      level: "info"
+      output: "stdout"
+      format: "json"
+    persistence:
+      defaultStore: "postgres-default"
+      postgres-default:
+        driverName: "postgres"
+        dataSourceName: "postgres://postgres:postgres@postgres:5432/temporal?sslmode=disable"
+        numHistoryShards: 4
+        maxQPS: 1000
+        maxConns: 100
+        maxConnLifetime: "1h"
+        maxIdleConns: 10
+        maxIdleConnsLifetime: "1h"
+        tls:
+          enabled: false
+
+  matching:
+    rpc:
+      grpcPort: 7235
+      membershipPort: 6935
+      bindOnLocalHost: false
+      bindOnIP: "0.0.0.0"
+    metrics:
+      prometheus:
+        timerType: "histogram"
+        listenAddress: "0.0.0.0:9090"
+    pprof:
+      port: 8080
+    clusterMetadata:
+      enableGlobalNamespace: false
+      failoverVersionIncrement: 10
+      masterClusterName: "active"
+      currentClusterName: "active"
+      clusterInformation:
+        active:
+          enabled: true
+          initialFailoverVersion: 1
+          rpcAddress: "127.0.0.1:7233"
+    dcRedirectionPolicy:
+      policy: "noop"
+    archival:
+      history:
+        state: "disabled"
+        enableRead: false
+      visibility:
+        state: "disabled"
+        enableRead: false
+    dynamicConfigClient:
+      filepath: "/etc/temporal/config/dynamicconfig/development-sql.yaml"
+      pollInterval: "10s"
+    membership:
+      maxJoinDuration: "30s"
+      broadcastAddress: "0.0.0.0"
+    log:
+      level: "info"
+      output: "stdout"
+      format: "json"
+    persistence:
+      defaultStore: "postgres-default"
+      postgres-default:
+        driverName: "postgres"
+        dataSourceName: "postgres://postgres:postgres@postgres:5432/temporal?sslmode=disable"
+        numHistoryShards: 4
+        maxQPS: 1000
+        maxConns: 100
+        maxConnLifetime: "1h"
+        maxIdleConns: 10
+        maxIdleConnsLifetime: "1h"
+        tls:
+          enabled: false
+
+  history:
+    rpc:
+      grpcPort: 7234
+      membershipPort: 6934
+      bindOnLocalHost: false
+      bindOnIP: "0.0.0.0"
+    metrics:
+      prometheus:
+        timerType: "histogram"
+        listenAddress: "0.0.0.0:9090"
+    pprof:
+      port: 8080
+    clusterMetadata:
+      enableGlobalNamespace: false
+      failoverVersionIncrement: 10
+      masterClusterName: "active"
+      currentClusterName: "active"
+      clusterInformation:
+        active:
+          enabled: true
+          initialFailoverVersion: 1
+          rpcAddress: "127.0.0.1:7233"
+    dcRedirectionPolicy:
+      policy: "noop"
+    archival:
+      history:
+        state: "disabled"
+        enableRead: false
+      visibility:
+        state: "disabled"
+        enableRead: false
+    dynamicConfigClient:
+      filepath: "/etc/temporal/config/dynamicconfig/development-sql.yaml"
+      pollInterval: "10s"
+    membership:
+      maxJoinDuration: "30s"
+      broadcastAddress: "0.0.0.0"
+    log:
+      level: "info"
+      output: "stdout"
+      format: "json"
+    persistence:
+      defaultStore: "postgres-default"
+      postgres-default:
+        driverName: "postgres"
+        dataSourceName: "postgres://postgres:postgres@postgres:5432/temporal?sslmode=disable"
+        numHistoryShards: 4
+        maxQPS: 1000
+        maxConns: 100
+        maxConnLifetime: "1h"
+        maxIdleConns: 10
+        maxIdleConnsLifetime: "1h"
+        tls:
+          enabled: false
+
+  worker:
+    rpc:
+      grpcPort: 7239
+      membershipPort: 6939
+      bindOnLocalHost: false
+      bindOnIP: "0.0.0.0"
+    metrics:
+      prometheus:
+        timerType: "histogram"
+        listenAddress: "0.0.0.0:9090"
+    pprof:
+      port: 8080
+    clusterMetadata:
+      enableGlobalNamespace: false
+      failoverVersionIncrement: 10
+      masterClusterName: "active"
+      currentClusterName: "active"
+      clusterInformation:
+        active:
+          enabled: true
+          initialFailoverVersion: 1
+          rpcAddress: "127.0.0.1:7233"
+    dcRedirectionPolicy:
+      policy: "noop"
+    archival:
+      history:
+        state: "disabled"
+        enableRead: false
+      visibility:
+        state: "disabled"
+        enableRead: false
+    dynamicConfigClient:
+      filepath: "/etc/temporal/config/dynamicconfig/development-sql.yaml"
+      pollInterval: "10s"
+    membership:
+      maxJoinDuration: "30s"
+      broadcastAddress: "0.0.0.0"
+    log:
+      level: "info"
+      output: "stdout"
+      format: "json"
+    persistence:
+      defaultStore: "postgres-default"
+      postgres-default:
+        driverName: "postgres"
+        dataSourceName: "postgres://postgres:postgres@postgres:5432/temporal?sslmode=disable"
+        numHistoryShards: 4
+        maxQPS: 1000
+        maxConns: 100
+        maxConnLifetime: "1h"
+        maxIdleConns: 10
+        maxIdleConnsLifetime: "1h"
+        tls:
+          enabled: false

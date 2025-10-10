@@ -1,143 +1,218 @@
-import { FastifyInstance } from 'fastify';
-import bcrypt from 'bcryptjs';
-import { prisma } from '../server';
-import { LoginRequestSchema, LoginResponseSchema } from '@forge/shared';
+import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
+import { LoginSchema } from '@forge/shared';
+import { PrismaClient } from '@prisma/client';
 
-export async function authRoutes(fastify: FastifyInstance) {
-  // Login
+const prisma = new PrismaClient();
+
+export default async function authRoutes(fastify: FastifyInstance) {
+  // Login endpoint
   fastify.post('/login', {
     schema: {
-      body: LoginRequestSchema,
+      body: LoginSchema,
       response: {
-        200: LoginResponseSchema,
-      },
-    },
-  }, async (request, reply) => {
-    const { email, password } = request.body as any;
-
-    // Find user by email
-    const user = await prisma.user.findFirst({
-      where: { email },
-      include: { tenant: true },
-    });
-
-    if (!user) {
-      return reply.code(401).send({ error: 'Invalid credentials' });
+        200: {
+          type: 'object',
+          properties: {
+            success: { type: 'boolean' },
+            data: {
+              type: 'object',
+              properties: {
+                user: { $ref: '#/components/schemas/User' },
+                accessToken: { type: 'string' },
+                refreshToken: { type: 'string' }
+              }
+            }
+          }
+        }
+      }
     }
+  }, async (request: FastifyRequest<{ Body: any }>, reply: FastifyReply) => {
+    try {
+      const { email, password } = request.body;
+      
+      const result = await fastify.login(email, password);
+      
+      // Set HTTP-only cookies
+      reply.setCookie('forge-token', result.accessToken, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'lax',
+        maxAge: 15 * 60 * 1000 // 15 minutes
+      });
+      
+      reply.setCookie('forge-refresh', result.refreshToken, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'lax',
+        maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days
+      });
 
-    // Verify password
-    const isValidPassword = await bcrypt.compare(password, user.passwordHash);
-    if (!isValidPassword) {
-      return reply.code(401).send({ error: 'Invalid credentials' });
+      // Emit login event
+      fastify.emitEvent({
+        id: crypto.randomUUID(),
+        type: 'user.login',
+        timestamp: new Date().toISOString(),
+        tenantId: result.user.tenant.id,
+        userId: result.user.id,
+        metadata: {
+          userEmail: result.user.email,
+          userRole: result.user.role
+        }
+      });
+
+      return {
+        success: true,
+        data: result
+      };
+    } catch (error: any) {
+      fastify.log.error('Login error:', error);
+      return reply.status(401).send({
+        success: false,
+        error: 'Authentication failed',
+        message: error.message
+      });
     }
-
-    // Generate tokens
-    const accessToken = fastify.jwt.sign({
-      sub: user.id,
-      tenantId: user.tenantId,
-      email: user.email,
-      role: user.role,
-    });
-
-    const refreshToken = fastify.jwt.sign({
-      sub: user.id,
-      tenantId: user.tenantId,
-      type: 'refresh',
-    }, {
-      expiresIn: process.env.JWT_REFRESH_EXPIRY || '7d',
-    });
-
-    // Log audit event
-    await prisma.auditLog.create({
-      data: {
-        tenantId: user.tenantId,
-        actorId: user.id,
-        action: 'auth.login',
-        targetType: 'user',
-        targetId: user.id,
-        metaJson: { ip: request.ip, userAgent: request.headers['user-agent'] },
-      },
-    });
-
-    return {
-      accessToken,
-      refreshToken,
-      user: {
-        id: user.id,
-        tenantId: user.tenantId,
-        email: user.email,
-        name: user.name,
-        role: user.role,
-        createdAt: user.createdAt,
-        updatedAt: user.updatedAt,
-      },
-      tenant: user.tenant,
-    };
   });
 
-  // Refresh token
-  fastify.post('/refresh', {
-    schema: {
-      body: {
-        type: 'object',
-        required: ['refreshToken'],
-        properties: {
-          refreshToken: { type: 'string' },
-        },
-      },
-    },
-  }, async (request, reply) => {
-    const { refreshToken } = request.body as any;
-
+  // Refresh token endpoint
+  fastify.post('/refresh', async (request: FastifyRequest, reply: FastifyReply) => {
     try {
-      const decoded = fastify.jwt.verify(refreshToken) as any;
+      const refreshToken = request.cookies['forge-refresh'];
       
-      if (decoded.type !== 'refresh') {
-        return reply.code(401).send({ error: 'Invalid refresh token' });
+      if (!refreshToken) {
+        return reply.status(401).send({
+          success: false,
+          error: 'No refresh token provided'
+        });
       }
 
-      // Find user
+      const decoded = fastify.jwt.refresh.verify(refreshToken);
+      
+      // Get user from database
       const user = await prisma.user.findUnique({
-        where: { id: decoded.sub },
-        include: { tenant: true },
+        where: { id: decoded.id },
+        include: { tenant: true }
       });
 
       if (!user) {
-        return reply.code(401).send({ error: 'User not found' });
+        return reply.status(401).send({
+          success: false,
+          error: 'User not found'
+        });
       }
 
-      // Generate new access token
+      // Generate new tokens
       const accessToken = fastify.jwt.sign({
-        sub: user.id,
-        tenantId: user.tenantId,
+        id: user.id,
         email: user.email,
         role: user.role,
+        tenantId: user.tenantId
       });
 
-      return { accessToken };
-    } catch (error) {
-      return reply.code(401).send({ error: 'Invalid refresh token' });
+      const newRefreshToken = fastify.jwt.refresh.sign({
+        id: user.id
+      });
+
+      // Set new cookies
+      reply.setCookie('forge-token', accessToken, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'lax',
+        maxAge: 15 * 60 * 1000
+      });
+      
+      reply.setCookie('forge-refresh', newRefreshToken, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'lax',
+        maxAge: 7 * 24 * 60 * 60 * 1000
+      });
+
+      return {
+        success: true,
+        data: {
+          accessToken,
+          refreshToken: newRefreshToken
+        }
+      };
+    } catch (error: any) {
+      return reply.status(401).send({
+        success: false,
+        error: 'Invalid refresh token'
+      });
     }
   });
 
-  // Logout (client-side token invalidation)
+  // Logout endpoint
   fastify.post('/logout', {
-    preHandler: [fastify.authenticate],
-  }, async (request, reply) => {
-    const user = (request as any).user;
+    preHandler: [fastify.authenticate]
+  }, async (request: FastifyRequest, reply: FastifyReply) => {
+    // Clear cookies
+    reply.clearCookie('forge-token');
+    reply.clearCookie('forge-refresh');
 
-    // Log audit event
-    await prisma.auditLog.create({
-      data: {
-        tenantId: user.tenantId,
-        actorId: user.sub,
-        action: 'auth.logout',
-        targetType: 'user',
-        targetId: user.sub,
-        metaJson: { ip: request.ip },
-      },
+    // Emit logout event
+    fastify.emitEvent({
+      id: crypto.randomUUID(),
+      type: 'user.logout',
+      timestamp: new Date().toISOString(),
+      tenantId: request.user.tenantId,
+      userId: request.user.id,
+      metadata: {
+        userEmail: request.user.email,
+        userRole: request.user.role
+      }
     });
 
-    return { message: 'Logged out successfully' };
+    return {
+      success: true,
+      message: 'Logged out successfully'
+    };
+  });
+
+  // OIDC callback (placeholder)
+  fastify.get('/oidc/callback', async (request: FastifyRequest, reply: FastifyReply) => {
+    // OIDC callback implementation would go here
+    return reply.status(501).send({
+      success: false,
+      error: 'OIDC authentication not implemented'
+    });
+  });
+
+  // SAML ACS (placeholder)
+  fastify.post('/saml/acs', async (request: FastifyRequest, reply: FastifyReply) => {
+    // SAML ACS implementation would go here
+    return reply.status(501).send({
+      success: false,
+      error: 'SAML authentication not implemented'
+    });
+  });
+
+  // Get current user info
+  fastify.get('/me', {
+    preHandler: [fastify.authenticate],
+    schema: {
+      response: {
+        200: {
+          type: 'object',
+          properties: {
+            success: { type: 'boolean' },
+            data: { $ref: '#/components/schemas/User' }
+          }
+        }
+      }
+    }
+  }, async (request: FastifyRequest, reply: FastifyReply) => {
+    return {
+      success: true,
+      data: {
+        id: request.user.id,
+        email: request.user.email,
+        name: request.user.name,
+        role: request.user.role,
+        tenantId: request.user.tenantId,
+        createdAt: request.user.createdAt
+      }
+    };
   });
 }

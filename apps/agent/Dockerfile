@@ -24,11 +24,9 @@ RUN poetry install --only=main --no-root
 # Copy source code
 COPY apps/agent/src ./src
 
-# Set Python path
-ENV PYTHONPATH=/app
+# Install the package
+RUN poetry install --only-root
 
-# Expose port
 EXPOSE 8001
 
-# Start command
-CMD ["poetry", "run", "python", "-m", "uvicorn", "forge_agent.main:app", "--host", "0.0.0.0", "--port", "8001"]
+CMD ["python", "-m", "forge_agent.main"]

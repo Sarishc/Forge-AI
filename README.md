@@ -1,289 +1,352 @@
-# FORGE - AI Data Engineer Platform
+# FORGE AI - Enterprise Data Engineer Platform
 
-A production-ready AI Data Engineer platform that lets users connect their data stack and describe tasks in natural language. The system plans and executes pipeline creation/edits, schema migrations, idempotent backfills, data quality checks, and debugging/self-healing operations.
+🚀 **FORGE** is an enterprise-grade, Ardent-style "AI Data Engineer" platform that helps data teams build/edit pipelines, perform schema migrations, run idempotent backfills, enforce DQ checks, auto-debug failures, and self-heal — all from natural language prompts.
+
+## ✨ Features
+
+### Core Platform
+- **Natural Language Interface**: Describe data engineering tasks in plain English
+- **AI-Powered Planning**: Intelligent task planning with risk assessment
+- **Safe Mode Approvals**: Human-in-the-loop for high-risk operations
+- **Multi-Connector Support**: Snowflake, Databricks, Postgres, MySQL, MongoDB, Supabase, Airflow
+- **Real-time Execution**: Live logs, progress tracking, and artifact management
+- **Comprehensive Audit**: Full audit trail and compliance logging
+
+### Enterprise Features
+- **Multi-Tenant Architecture**: Isolated workspaces with RBAC
+- **Vector Memory**: AI learns from past runs, schemas, and fixes
+- **Data Lineage**: OpenLineage integration for dataset tracking
+- **Anomaly Detection**: ML-powered monitoring and alerting
+- **Policy Engine**: Configurable governance and approval workflows
+- **SIEM Integration**: Security event streaming to external systems
+
+### Developer Experience
+- **REST + WebSocket APIs**: Real-time event streaming
+- **TypeScript & Python SDKs**: Easy integration
+- **CLI Tools**: Command-line interface for automation
+- **OpenAPI Documentation**: Auto-generated API docs
+- **Docker Compose**: Complete local development stack
+
+## 🏗️ Architecture
+
+```
+┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
+│   Web UI        │    │   API Gateway   │    │   AI Agent      │
+│   (Next.js)     │◄──►│   (Fastify)     │◄──►│   (Python)      │
+└─────────────────┘    └─────────────────┘    └─────────────────┘
+         │                       │                       │
+         │              ┌─────────────────┐              │
+         └──────────────►│   Orchestrator  │◄─────────────┘
+                        │   (Temporal)    │
+                        └─────────────────┘
+                                 │
+                        ┌─────────────────┐
+                        │   Connectors    │
+                        │   & Workers     │
+                        └─────────────────┘
+                                 │
+         ┌─────────────────────────────────────────────┐
+         │           Data Sources                      │
+         │  ┌─────────┐ ┌─────────┐ ┌─────────┐      │
+         │  │Postgres │ │MySQL    │ │MongoDB  │ ...  │
+         │  └─────────┘ └─────────┘ └─────────┘      │
+         └─────────────────────────────────────────────┘
+```
 
 ## 🚀 Quick Start
 
 ### Prerequisites
 
-- Docker and Docker Compose
-- Node.js 18+ and pnpm
-- Python 3.11+ and Poetry
-- Git
+- **Docker & Docker Compose**: Version 20.10+
+- **Node.js**: Version 18+
+- **pnpm**: Package manager
+- **Python**: Version 3.11+
+- **Poetry**: Python package manager
 
 ### 1. Clone and Setup
 
 ```bash
 git clone <repository-url>
 cd forge-ai
-
-# Copy environment file
 cp env.example .env
-
-# Install dependencies
-pnpm install
-cd apps/agent && poetry install && cd ../..
 ```
 
-### 2. Start the Platform
+### 2. Configure Environment
+
+Edit `.env` file with your settings:
+
+```bash
+# Required: OpenAI API Key
+OPENAI_API_KEY="your-openai-api-key"
+
+# Optional: Feature flags
+FORGE_RUNNER="temporal"  # or "bull"
+MOCK_SNOWFLAKE="true"
+MOCK_DATABRICKS="true"
+```
+
+### 3. Start the Platform
 
 ```bash
 # Start all services
-docker-compose up -d
+docker-compose up --build
 
-# Wait for services to be healthy
-docker-compose ps
+# Or start in background
+docker-compose up -d --build
 ```
 
-### 3. Access the Platform
-
-- **Web UI**: http://localhost:3000
-- **API Documentation**: http://localhost:8000/docs
-- **Temporal UI**: http://localhost:8080
-- **Airflow UI**: http://localhost:8081 (admin/admin)
-
-### 4. Login and Explore
-
-**Demo Credentials:**
-- Email: `admin@acme.test`
-- Password: `forgeadmin`
-
-## 🎯 Demo Migration
-
-Run the complete demo migration workflow:
+### 4. Seed Demo Data
 
 ```bash
-# Make script executable
-chmod +x scripts/demo_migration.sh
+# Run database migrations and seed data
+docker-compose exec api pnpm db:push
+docker-compose exec api pnpm db:seed
+```
 
-# Run demo migration
+### 5. Access the Platform
+
+| Service | URL | Credentials |
+|---------|-----|-------------|
+| **Web UI** | http://localhost:3000 | admin@acme.test / forgeadmin |
+| **API Docs** | http://localhost:8000/docs | - |
+| **Temporal UI** | http://localhost:8080 | - |
+| **Airflow UI** | http://localhost:8081 | admin / admin |
+| **Marquez UI** | http://localhost:3001 | - |
+| **Grafana** | http://localhost:3001 | admin / admin |
+
+## 🎯 Demo Workflows
+
+### 1. Migration Demo
+
+```bash
+# Run the complete migration workflow
 ./scripts/demo_migration.sh
 ```
 
-This will:
-1. Create a migration job via API
-2. Generate an AI plan with approval requirements
-3. Approve the migration
-4. Execute with live logs
-5. Verify results
+This demonstrates:
+- Natural language prompt → AI planning
+- Safe Mode approval workflow
+- Schema migration execution
+- Data backfill with validation
+- Real-time log streaming
 
-## 🏗️ Architecture
-
-```
-┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
-│   Next.js UI    │    │  Fastify API    │    │  Python Agent   │
-│   (Port 3000)   │◄──►│   (Port 8000)   │◄──►│   (Port 8001)   │
-└─────────────────┘    └─────────────────┘    └─────────────────┘
-         │                       │                       │
-         │                       │                       │
-         ▼                       ▼                       ▼
-┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
-│   WebSocket     │    │   PostgreSQL    │    │   Temporal.io   │
-│   Events        │    │   (Port 5432)   │    │   (Port 7233)   │
-└─────────────────┘    └─────────────────┘    └─────────────────┘
-                                │
-                                ▼
-┌─────────────────────────────────────────────────────────────────┐
-│                     Data Connectors                             │
-│  PostgreSQL  MySQL  MongoDB  Snowflake  Databricks  Airflow   │
-└─────────────────────────────────────────────────────────────────┘
-```
-
-## 📁 Project Structure
-
-```
-forge-ai/
-├── apps/
-│   ├── api/                 # Fastify REST+WS API
-│   ├── web/                 # Next.js UI
-│   ├── orchestrator/        # Temporal worker
-│   ├── agent/               # Python LLM agent
-│   └── workers/             # Node.js connector workers
-├── packages/
-│   ├── sdk-js/              # TypeScript SDK
-│   ├── sdk-py/              # Python SDK
-│   └── shared/              # Shared types and schemas
-├── db/
-│   ├── prisma/              # Database schema
-│   └── seeds/               # Seed data
-├── infra/
-│   ├── docker/              # Dockerfiles
-│   ├── k8s/                 # Kubernetes manifests
-│   └── terraform/           # AWS infrastructure
-└── docs/                    # Documentation
-```
-
-## 🔧 Development
-
-### Local Development
+### 2. Pipeline Demo
 
 ```bash
-# Install dependencies
-pnpm install
-
-# Start individual services
-pnpm --filter @forge/api dev
-pnpm --filter @forge/web dev
-pnpm --filter @forge/orchestrator dev
-
-# Or start all services
-pnpm run dev
+# Run the Airflow pipeline creation demo
+./scripts/demo_pipeline_airflow.sh
 ```
 
-### Database Management
+This demonstrates:
+- Pipeline creation from natural language
+- Airflow DAG generation
+- ETL workflow deployment
+- Data quality checks
 
-```bash
-# Generate Prisma client
-pnpm run db:generate
+### 3. Manual Testing
 
-# Run migrations
-pnpm run db:migrate
+1. **Login** at http://localhost:3000
+2. **Create Job** using the chat interface
+3. **Review Plan** and approve if needed
+4. **Monitor Execution** with real-time logs
+5. **View Results** in the dashboard
 
-# Seed database
-pnpm run db:seed
+## 📚 API Usage
 
-# Reset database
-pnpm run db:reset
-```
-
-### Python Agent
-
-```bash
-cd apps/agent
-
-# Install dependencies
-poetry install
-
-# Run agent
-poetry run python -m uvicorn forge_agent.main:app --reload
-```
-
-## 📚 SDK Usage
-
-### TypeScript/JavaScript
+### JavaScript/TypeScript SDK
 
 ```typescript
 import { Forge } from '@forge/ai';
 
-const forge = new Forge('your-api-key', 'http://localhost:8000');
+const forge = new Forge({
+  apiUrl: 'http://localhost:8000',
+  apiKey: 'your-api-key'
+});
 
 // Create a migration job
-const job = await forge.createJob({
-  projectId: 'project-123',
-  type: 'MIGRATION',
-  prompt: 'Add a unique index on the email column',
-  safeMode: true
+const job = await forge.jobs.create({
+  name: 'Add User Analytics',
+  type: 'MIGRATION_EXPAND_CONTRACT',
+  prompt: 'Add analytics columns to users table',
+  projectId: 'demo-project'
 });
 
-// Subscribe to events
-forge.subscribe('job.completed', (event) => {
-  console.log('Job completed:', event.payload);
-});
+// Stream events
+for await (const event of forge.events.stream()) {
+  console.log('Event:', event);
+}
 ```
 
-### Python
+### Python SDK
 
 ```python
 from forge_ai import Forge
 
-forge = Forge('your-api-key', 'http://localhost:8000')
+forge = Forge(
+    api_url='http://localhost:8000',
+    api_key='your-api-key'
+)
 
-# Create a migration job
-job = forge.create_job({
-    'projectId': 'project-123',
-    'type': 'MIGRATION',
-    'prompt': 'Add a unique index on the email column',
-    'safeMode': True
-})
+# Create a backfill job
+job = forge.jobs.create(
+    name='Historical Data Backfill',
+    type='BACKFILL_CHUNKED',
+    prompt='Backfill user activity data for last 6 months',
+    project_id='demo-project'
+)
 
-# Stream events
-async for event in forge.events():
-    if event['type'] == 'job.completed':
-        print('Job completed:', event['payload'])
+# Get job status
+status = forge.jobs.get(job.id)
+print(f"Job status: {status.status}")
 ```
 
-## 🔐 Security & Safe Mode
-
-FORGE implements comprehensive Safe Mode policies:
-
-- **DDL Operations**: Require approval for schema changes
-- **Large DML**: Approval for operations >100k rows
-- **Terminal Access**: Forbidden by default
-- **External Connections**: Require approval for external API calls
-
-## 🚦 Monitoring & Observability
-
-- **Metrics**: Prometheus-compatible `/metrics` endpoint
-- **Logs**: Structured JSON logging with Pino
-- **Traces**: OpenTelemetry integration
-- **Audit**: Complete audit trail for all operations
-- **WebSocket**: Real-time event streaming
-
-## 🧪 Testing
+### CLI Usage
 
 ```bash
-# Run tests
-pnpm run test
+# Login
+forge login
+
+# Create job
+forge job create \
+  --name "Data Quality Check" \
+  --type "DQ_CHECKS" \
+  --prompt "Check for duplicate emails in users table"
+
+# Stream logs
+forge logs --follow --job-id <job-id>
+
+# Approve pending request
+forge approve <approval-id>
+```
+
+## 🔧 Development
+
+### Project Structure
+
+```
+forge-ai/
+├── apps/                    # Applications
+│   ├── api/                # Fastify API Gateway
+│   ├── web/                # Next.js Web UI
+│   ├── agent/              # Python AI Agent
+│   ├── orchestrator/       # Temporal Worker
+│   └── workers/            # Connector Workers
+├── packages/               # Shared packages
+│   ├── shared/             # Types & schemas
+│   ├── sdk-js/             # TypeScript SDK
+│   ├── sdk-py/             # Python SDK
+│   └── cli/                # CLI tools
+├── db/                     # Database
+│   ├── prisma/             # Schema & migrations
+│   └── seeds/              # Seed data
+├── infra/                  # Infrastructure
+│   ├── docker/             # Docker configs
+│   ├── k8s/                # Kubernetes manifests
+│   └── terraform/          # Terraform modules
+└── scripts/                # Utility scripts
+```
+
+### Running Tests
+
+```bash
+# Run all tests
+pnpm test
 
 # Run specific test suites
 pnpm --filter @forge/api test
 pnpm --filter @forge/web test
-
-# Python tests
 cd apps/agent && poetry run pytest
 ```
 
-## 🚀 Deployment
-
-### Docker Compose (Production)
+### Building for Production
 
 ```bash
-# Production deployment
+# Build all applications
+pnpm build
+
+# Build Docker images
+docker-compose build
+
+# Deploy with Docker Compose
 docker-compose -f docker-compose.prod.yml up -d
 ```
 
-### Kubernetes
+## 🔐 Security & Compliance
 
-```bash
-# Deploy to Kubernetes
-helm install forge ./infra/k8s/forge
-```
+### Authentication & Authorization
+- **JWT-based** authentication with refresh tokens
+- **RBAC** with Owner/Admin/Operator/Viewer roles
+- **SSO Integration** (OIDC/SAML) support
+- **Tenant isolation** with Row-Level Security
 
-### AWS (Terraform)
+### Secrets Management
+- **Vault Integration** (HashiCorp Vault, AWS Secrets Manager)
+- **No plaintext secrets** in database
+- **Encrypted credentials** with vault references
 
-```bash
-# Deploy infrastructure
-cd infra/terraform
-terraform init
-terraform plan
-terraform apply
-```
+### Audit & Compliance
+- **Complete audit trail** for all operations
+- **SIEM integration** for security monitoring
+- **GDPR compliance** with data export/deletion
+- **SOC2 ready** with configurable policies
 
-## 📖 Documentation
+## 📊 Monitoring & Observability
 
-- [Getting Started Guide](docs/product/README.md)
-- [API Documentation](docs/api/README.md)
-- [Safe Mode Policies](docs/product/safe-mode.md)
-- [Connector Setup](docs/product/connectors.md)
+### Metrics (Prometheus)
+- Request latency and throughput
+- Job execution metrics
+- Resource utilization
+- Error rates and success rates
+
+### Logging (Structured JSON)
+- Centralized logging with correlation IDs
+- Log levels per service
+- PII redaction in GDPR mode
+
+### Tracing (OpenTelemetry)
+- Distributed tracing across services
+- Performance bottleneck identification
+- Request flow visualization
+
+### Dashboards (Grafana)
+- Pre-built dashboards for key metrics
+- Custom dashboard support
+- Alerting integration
 
 ## 🤝 Contributing
 
-1. Fork the repository
-2. Create a feature branch
-3. Make your changes
-4. Add tests
-5. Submit a pull request
+1. **Fork** the repository
+2. **Create** a feature branch
+3. **Make** your changes
+4. **Add** tests for new functionality
+5. **Submit** a pull request
+
+### Development Guidelines
+
+- Follow TypeScript/Python style guides
+- Add comprehensive tests
+- Update documentation
+- Ensure all CI checks pass
 
 ## 📄 License
 
-MIT License - see [LICENSE](LICENSE) file for details.
+This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
 
 ## 🆘 Support
 
-- **Issues**: GitHub Issues
-- **Discussions**: GitHub Discussions
-- **Documentation**: [docs/](docs/)
+- **Documentation**: [docs.forge.ai](https://docs.forge.ai)
+- **Issues**: [GitHub Issues](https://github.com/forge-ai/forge/issues)
+- **Discussions**: [GitHub Discussions](https://github.com/forge-ai/forge/discussions)
+- **Email**: support@forge.ai
+
+## 🎉 Acknowledgments
+
+- Built with ❤️ by the FORGE team
+- Inspired by [Ardent](https://www.ardentlabs.ai/) and modern data engineering practices
+- Powered by open source technologies
 
 ---
 
-**FORGE** - Making data engineering accessible through AI 🚀
+**Ready to revolutionize your data engineering workflow?** 🚀
+
+Start with our [Quick Start Guide](#-quick-start) or explore the [Demo Workflows](#-demo-workflows) to see FORGE in action!

@@ -1,56 +1,64 @@
-import { FastifyInstance } from 'fastify';
-import { TenantSchema } from '@forge/shared';
+import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
+import { CreateTenantSchema } from '@forge/shared';
+import { PrismaClient } from '@prisma/client';
 
-export async function tenantRoutes(fastify: FastifyInstance) {
-  // Get tenants for current user
+const prisma = new PrismaClient();
+
+export default async function tenantsRoutes(fastify: FastifyInstance) {
+  // List tenants (admin only)
   fastify.get('/', {
-    preHandler: [fastify.authenticate],
-    schema: {
-      response: {
-        200: {
-          type: 'array',
-          items: TenantSchema,
-        },
-      },
-    },
-  }, async (request, reply) => {
-    const user = (request as any).userData;
-    
-    const tenant = await (fastify as any).prisma.tenant.findUnique({
-      where: { id: user.tenantId },
-    });
+    preHandler: [fastify.authenticate, fastify.authorize(['Owner'])]
+  }, async (request: FastifyRequest, reply: FastifyReply) => {
+    try {
+      const tenants = await prisma.tenant.findMany({
+        include: {
+          _count: {
+            select: {
+              users: true,
+              projects: true,
+              jobs: true
+            }
+          }
+        }
+      });
 
-    return [tenant];
+      return {
+        success: true,
+        data: tenants
+      };
+    } catch (error: any) {
+      fastify.log.error('Tenants list error:', error);
+      return reply.status(500).send({
+        success: false,
+        error: 'Failed to fetch tenants'
+      });
+    }
   });
 
-  // Create new tenant (for demo purposes)
+  // Create tenant (admin only)
   fastify.post('/', {
-    preHandler: [
-      fastify.authenticate,
-      fastify.authorize('tenant:write'),
-    ],
+    preHandler: [fastify.authenticate, fastify.authorize(['Owner'])],
     schema: {
-      body: {
-        type: 'object',
-        required: ['name'],
-        properties: {
-          name: { type: 'string', minLength: 1 },
-        },
-      },
-    },
-  }, async (request, reply) => {
-    const { name } = request.body as any;
-    
-    const slug = name.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
-    
-    const tenant = await (fastify as any).prisma.tenant.create({
-      data: {
-        name,
-        slug,
-        plan: 'free',
-      },
-    });
+      body: CreateTenantSchema
+    }
+  }, async (request: FastifyRequest<{ Body: any }>, reply: FastifyReply) => {
+    try {
+      const { name, slug } = request.body;
 
-    return reply.code(201).send(tenant);
+      const tenant = await prisma.tenant.create({
+        data: { name, slug }
+      });
+
+      return reply.status(201).send({
+        success: true,
+        data: tenant
+      });
+    } catch (error: any) {
+      fastify.log.error('Tenant creation error:', error);
+      return reply.status(500).send({
+        success: false,
+        error: 'Failed to create tenant'
+      });
+    }
   });
 }

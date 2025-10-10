@@ -6,21 +6,23 @@ WORKDIR /app
 RUN npm install -g pnpm
 
 # Copy package files
-COPY package.json pnpm-workspace.yaml ./
-COPY apps/web/package.json ./apps/web/
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml* ./
 COPY packages/shared/package.json ./packages/shared/
+COPY apps/web/package.json ./apps/web/
 
 # Install dependencies
 RUN pnpm install --no-frozen-lockfile
 
 # Copy source code
-COPY . .
+COPY packages/shared ./packages/shared
+COPY apps/web ./apps/web
 
-# Build the application
-RUN cd apps/web && pnpm run build
+# Build shared package
+RUN pnpm --filter @forge/shared build
 
-# Expose port
+# Build web app
+RUN pnpm --filter @forge/web build
+
 EXPOSE 3000
 
-# Start command
-CMD ["sh", "-c", "cd apps/web && pnpm run dev"]
+CMD ["pnpm", "--filter", "@forge/web", "start"]

@@ -1,32 +1,29 @@
 {
   "name": "forge-ai",
   "version": "1.0.0",
-  "private": true,
-  "description": "AI Data Engineer Platform - Production-ready monorepo",
+  "description": "Enterprise-grade AI Data Engineer platform",
+  "main": "index.js",
   "scripts": {
-    "dev": "pnpm run --parallel dev",
-    "build": "pnpm run --recursive build",
-    "lint": "pnpm run --recursive lint",
-    "test": "pnpm run --recursive test",
-    "clean": "pnpm run --recursive clean",
-    "db:generate": "cd apps/api && pnpm prisma generate",
-    "db:push": "cd apps/api && pnpm prisma db push",
-    "db:migrate": "cd apps/api && pnpm prisma migrate dev",
-    "db:seed": "cd apps/api && pnpm prisma db seed",
-    "docker:up": "docker-compose up -d",
-    "docker:down": "docker-compose down",
-    "docker:logs": "docker-compose logs -f",
-    "demo": "bash scripts/demo_migration.sh"
+    "dev": "pnpm -r dev",
+    "build": "pnpm -r build",
+    "lint": "pnpm -r lint",
+    "test": "pnpm -r test",
+    "db:generate": "pnpm --filter db prisma generate",
+    "db:migrate:dev": "pnpm --filter db prisma migrate dev",
+    "db:push": "pnpm --filter db prisma db push",
+    "db:seed": "pnpm --filter db prisma db seed",
+    "start": "docker-compose up --build",
+    "demo": "./scripts/demo_migration.sh"
   },
+  "keywords": ["ai", "data-engineering", "automation", "enterprise"],
+  "author": "FORGE Team",
+  "license": "MIT",
   "devDependencies": {
-    "@types/node": "^20.0.0",
-    "typescript": "^5.0.0",
-    "prettier": "^3.0.0",
-    "eslint": "^8.0.0"
+    "prettier": "^3.2.5",
+    "turbo": "^1.12.4"
   },
   "engines": {
     "node": ">=18.0.0",
     "pnpm": ">=8.0.0"
-  },
-  "packageManager": "pnpm@8.15.0"
+  }
 }

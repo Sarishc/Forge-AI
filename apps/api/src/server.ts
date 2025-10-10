@@ -1,191 +1,124 @@
 import Fastify from 'fastify';
-import cors from '@fastify/cors';
-import helmet from '@fastify/helmet';
-import jwt from '@fastify/jwt';
-import websocket from '@fastify/websocket';
-import swagger from '@fastify/swagger';
-import swaggerUi from '@fastify/swagger-ui';
-import rateLimit from '@fastify/rate-limit';
 import { PrismaClient } from '@prisma/client';
-import { JWTPayloadSchema } from '@forge/shared';
+import { FORGE_CONSTANTS } from '@forge/shared';
+import { setupAuth } from './plugins/auth';
+import { setupCors } from './plugins/cors';
+import { setupHelmet } from './plugins/helmet';
+import { setupRateLimit } from './plugins/rate-limit';
+import { setupSwagger } from './plugins/swagger';
+import { setupWebSocket } from './plugins/websocket';
+import { setupMetrics } from './plugins/metrics';
+import { setupTracing } from './plugins/tracing';
+import { setupErrorHandler } from './utils/error-handler';
+import { setupLogger } from './utils/logger';
 
-import { authRoutes } from './routes/auth';
-import { meRoutes } from './routes/me';
-import { tenantRoutes } from './routes/tenants';
-import { projectRoutes } from './routes/projects';
-import { credentialRoutes } from './routes/credentials';
-import { jobRoutes } from './routes/jobs';
-import { runRoutes } from './routes/runs';
-import { approvalRoutes } from './routes/approvals';
-import { auditRoutes } from './routes/audit';
-import { healthRoutes } from './routes/health';
-import { websocketPlugin } from './plugins/websocket';
-import { logger } from './utils/logger';
-import { errorHandler } from './utils/error-handler';
+// Import routes
+import authRoutes from './routes/auth';
+import meRoutes from './routes/me';
+import tenantsRoutes from './routes/tenants';
+import projectsRoutes from './routes/projects';
+import credentialsRoutes from './routes/credentials';
+import jobsRoutes from './routes/jobs';
+import runsRoutes from './routes/runs';
+import approvalsRoutes from './routes/approvals';
+import policiesRoutes from './routes/policies';
+import notificationsRoutes from './routes/notifications';
+import pluginsRoutes from './routes/plugins';
+import lineageRoutes from './routes/lineage';
+import memoryRoutes from './routes/memory';
+import auditRoutes from './routes/audit';
+import healthRoutes from './routes/health';
 
 const prisma = new PrismaClient();
 
-const fastify = Fastify({
-  logger: logger,
-  disableRequestLogging: false,
-  requestIdHeader: 'x-request-id',
-  requestIdLogLabel: 'reqId',
-});
+async function buildApp() {
+  const fastify = Fastify({
+    logger: setupLogger(),
+    trustProxy: true,
+    disableRequestLogging: process.env.NODE_ENV === 'test'
+  });
 
-// Register plugins
-fastify.register(cors, {
-  origin: true,
-  credentials: true,
-});
+  // Setup tracing first
+  await setupTracing(fastify);
 
-fastify.register(helmet, {
-  contentSecurityPolicy: false,
-});
+  // Register core plugins
+  await fastify.register(setupHelmet);
+  await fastify.register(setupCors);
+  await fastify.register(setupRateLimit);
+  await fastify.register(setupMetrics);
 
-fastify.register(jwt, {
-  secret: process.env.JWT_ACCESS_SECRET || 'your-access-secret-key-here',
-  sign: {
-    expiresIn: process.env.JWT_ACCESS_EXPIRY || '15m',
-  },
-});
+  // Register auth
+  await fastify.register(setupAuth);
 
-fastify.register(rateLimit, {
-  max: 100,
-  timeWindow: '1 minute',
-});
+  // Register Swagger
+  await fastify.register(setupSwagger);
 
-fastify.register(swagger, {
-  openapi: {
-    openapi: '3.1.0',
-    info: {
-      title: 'FORGE AI Data Engineer API',
-      description: 'Production-ready AI Data Engineer platform API',
-      version: '1.0.0',
-    },
-    servers: [
-      {
-        url: process.env.API_BASE_URL || 'http://localhost:8000/api/v1',
-        description: 'Development server',
-      },
-    ],
-    components: {
-      securitySchemes: {
-        bearerAuth: {
-          type: 'http',
-          scheme: 'bearer',
-          bearerFormat: 'JWT',
-        },
-      },
-    },
-    security: [{ bearerAuth: [] }],
-  },
-});
+  // Register WebSocket
+  await fastify.register(setupWebSocket);
 
-fastify.register(swaggerUi, {
-  routePrefix: '/docs',
-  uiConfig: {
-    docExpansion: 'full',
-    deepLinking: false,
-  },
-  uiHooks: {
-    onRequest: function (request, reply, next) {
-      next();
-    },
-    preHandler: function (request, reply, next) {
-      next();
-    },
-  },
-  staticCSP: true,
-  transformStaticCSP: (header) => header,
-  transformSpecification: (swaggerObject, request, reply) => {
-    return swaggerObject;
-  },
-  transformSpecificationClone: true,
-});
+  // Register error handler
+  fastify.setErrorHandler(setupErrorHandler(fastify.log));
 
-fastify.register(websocket);
+  // Register routes
+  await fastify.register(authRoutes, { prefix: `${FORGE_CONSTANTS.API_PREFIX}/auth` });
+  await fastify.register(meRoutes, { prefix: `${FORGE_CONSTANTS.API_PREFIX}/me` });
+  await fastify.register(tenantsRoutes, { prefix: `${FORGE_CONSTANTS.API_PREFIX}/tenants` });
+  await fastify.register(projectsRoutes, { prefix: `${FORGE_CONSTANTS.API_PREFIX}/projects` });
+  await fastify.register(credentialsRoutes, { prefix: `${FORGE_CONSTANTS.API_PREFIX}/credentials` });
+  await fastify.register(jobsRoutes, { prefix: `${FORGE_CONSTANTS.API_PREFIX}/jobs` });
+  await fastify.register(runsRoutes, { prefix: `${FORGE_CONSTANTS.API_PREFIX}/runs` });
+  await fastify.register(approvalsRoutes, { prefix: `${FORGE_CONSTANTS.API_PREFIX}/approvals` });
+  await fastify.register(policiesRoutes, { prefix: `${FORGE_CONSTANTS.API_PREFIX}/policies` });
+  await fastify.register(notificationsRoutes, { prefix: `${FORGE_CONSTANTS.API_PREFIX}/notifications` });
+  await fastify.register(pluginsRoutes, { prefix: `${FORGE_CONSTANTS.API_PREFIX}/plugins` });
+  await fastify.register(lineageRoutes, { prefix: `${FORGE_CONSTANTS.API_PREFIX}/lineage` });
+  await fastify.register(memoryRoutes, { prefix: `${FORGE_CONSTANTS.API_PREFIX}/memory` });
+  await fastify.register(auditRoutes, { prefix: `${FORGE_CONSTANTS.API_PREFIX}/audit` });
+  await fastify.register(healthRoutes, { prefix: '/health' });
 
-// Register WebSocket plugin
-fastify.register(websocketPlugin);
-
-// Authentication decorator
-fastify.decorate('authenticate', async function (request: any, reply: any) {
-  try {
-    await request.jwtVerify();
-    
-    // Verify user still exists and is active
-    const payload = JWTPayloadSchema.parse(request.user);
-    const user = await prisma.user.findUnique({
-      where: { id: payload.sub },
-      include: { tenant: true },
-    });
-
-    if (!user) {
-      reply.code(401).send({ error: 'User not found' });
-      return;
+  // Health check
+  fastify.get('/health', async () => {
+    try {
+      await prisma.$queryRaw`SELECT 1`;
+      return { status: 'healthy', timestamp: new Date().toISOString() };
+    } catch (error) {
+      fastify.log.error(error);
+      return { status: 'unhealthy', timestamp: new Date().toISOString() };
     }
+  });
 
-    request.user = payload;
-    request.userData = user;
-  } catch (err) {
-    reply.code(401).send({ error: 'Unauthorized' });
-  }
-});
-
-// Authorization decorator
-fastify.decorate('authorize', function (permission: string) {
-  return async function (request: any, reply: any) {
-    const userRole = request.user.role;
-    const permissions = require('@forge/shared').ROLE_PERMISSIONS[userRole];
-    
-    if (!permissions.includes(permission)) {
-      reply.code(403).send({ error: 'Forbidden' });
-      return;
-    }
+  // Graceful shutdown
+  const gracefulShutdown = async () => {
+    fastify.log.info('Starting graceful shutdown...');
+    await fastify.close();
+    await prisma.$disconnect();
+    process.exit(0);
   };
-});
 
-// Error handler
-fastify.setErrorHandler(errorHandler);
+  process.on('SIGTERM', gracefulShutdown);
+  process.on('SIGINT', gracefulShutdown);
 
-// Register routes
-fastify.register(authRoutes, { prefix: '/api/v1/auth' });
-fastify.register(meRoutes, { prefix: '/api/v1/me' });
-fastify.register(tenantRoutes, { prefix: '/api/v1/tenants' });
-fastify.register(projectRoutes, { prefix: '/api/v1/projects' });
-fastify.register(credentialRoutes, { prefix: '/api/v1/credentials' });
-fastify.register(jobRoutes, { prefix: '/api/v1/jobs' });
-fastify.register(runRoutes, { prefix: '/api/v1/runs' });
-fastify.register(approvalRoutes, { prefix: '/api/v1/approvals' });
-fastify.register(auditRoutes, { prefix: '/api/v1/audit' });
-fastify.register(healthRoutes, { prefix: '/health' });
+  return fastify;
+}
 
-// Graceful shutdown
-const gracefulShutdown = async (signal: string) => {
-  logger.info(`Received ${signal}, shutting down gracefully`);
-  await fastify.close();
-  await prisma.$disconnect();
-  process.exit(0);
-};
-
-process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
-process.on('SIGINT', () => gracefulShutdown('SIGINT'));
-
-// Start server
-const start = async () => {
+async function start() {
   try {
-    const port = parseInt(process.env.API_PORT || '8000');
-    const host = process.env.API_HOST || '0.0.0.0';
-    
-    await fastify.listen({ port, host });
-    logger.info(`Server listening on http://${host}:${port}`);
-    logger.info(`API Documentation available at http://${host}:${port}/docs`);
+    const app = await buildApp();
+    const port = parseInt(process.env.PORT || '8000', 10);
+    const host = process.env.HOST || '0.0.0.0';
+
+    await app.listen({ port, host });
+    app.log.info(`🚀 FORGE API Gateway running on http://${host}:${port}`);
+    app.log.info(`📚 API Documentation available at http://${host}:${port}/docs`);
+    app.log.info(`🔌 WebSocket endpoint available at ws://${host}:${port}${FORGE_CONSTANTS.WS_PREFIX}`);
   } catch (err) {
-    fastify.log.error(err);
+    console.error('Error starting server:', err);
     process.exit(1);
   }
-};
+}
 
-start();
+if (require.main === module) {
+  start();
+}
 
-export { fastify, prisma };
+export { buildApp };
