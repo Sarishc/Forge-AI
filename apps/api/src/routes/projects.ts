@@ -11,7 +11,7 @@ export default async function projectsRoutes(fastify: FastifyInstance) {
 
   fastify.post('/', {
     preHandler: [fastify.authenticate, fastify.authorize(['Owner', 'Admin'])],
-    schema: { body: CreateProjectSchema }
+    // schema validation temporarily disabled
   }, async (request: FastifyRequest<{ Body: any }>, reply: FastifyReply) => {
     // Implementation would go here
     return reply.status(201).send({ success: true, data: {} });

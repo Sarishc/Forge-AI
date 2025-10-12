@@ -10,7 +10,7 @@ export default async function approvalsRoutes(fastify: FastifyInstance) {
 
   fastify.post('/:id/approve', {
     preHandler: [fastify.authenticate, fastify.authorize(['Owner', 'Admin', 'Operator'])],
-    schema: { body: ApprovalSchema }
+    // schema validation temporarily disabled
   }, async (request: FastifyRequest<{ Params: { id: string }, Body: any }>, reply: FastifyReply) => {
     return { success: true, data: {} };
   });

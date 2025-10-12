@@ -1,284 +1,35 @@
 # Temporal dynamic configuration for SQL database
-# This file configures Temporal to use PostgreSQL as the backend
+# This file configures dynamic config values
+# Format: key: value or key: [{ value: val, constraints: {} }]
 
-system.forceSearchAttributesCacheRefreshOnRead: true
-system.enableReadFromClosedExecutionVisibilityArchival: true
-system.advancedVisibilityWritingMode: "on"
+system.forceSearchAttributesCacheRefreshOnRead:
+  - value: true
+    constraints: {}
 
-persistence.defaultStore: "postgres-default"
-persistence.postgres-default:
-  driverName: "postgres"
-  dataSourceName: "postgres://postgres:postgres@postgres:5432/temporal?sslmode=disable"
-  numHistoryShards: 4
-  maxQPS: 1000
-  maxConns: 100
-  maxConnLifetime: "1h"
-  maxIdleConns: 10
-  maxIdleConnsLifetime: "1h"
-  tls:
-    enabled: false
+system.enableReadFromClosedExecutionVisibilityArchival:
+  - value: true
+    constraints: {}
 
-clusterMetadata.default:
-  enableGlobalNamespace: false
-  failoverVersionIncrement: 10
-  masterClusterName: "active"
-  currentClusterName: "active"
-  clusterInformation:
-    active:
-      enabled: true
-      initialFailoverVersion: 1
-      rpcAddress: "127.0.0.1:7233"
+system.advancedVisibilityWritingMode:
+  - value: "on"
+    constraints: {}
 
-dcRedirectionPolicy:
-  policy: "noop"
+limit.maxIDLength:
+  - value: 255
+    constraints: {}
 
-archival:
-  history:
-    state: "disabled"
-    enableRead: false
-  visibility:
-    state: "disabled"
-    enableRead: false
+history.defaultActivityRetryPolicy:
+  - value:
+      InitialIntervalInSeconds: 1
+      MaximumIntervalInSeconds: 100
+      BackoffCoefficient: 2
+      MaximumAttempts: 0
+    constraints: {}
 
-publicClient:
-  hostPort: "0.0.0.0:7233"
-
-dynamicConfigClient:
-  filepath: "/etc/temporal/config/dynamicconfig/development-sql.yaml"
-  pollInterval: "10s"
-
-global:
-  membership:
-    maxJoinDuration: "30s"
-    broadcastAddress: "0.0.0.0"
-  pprof:
-    port: 8080
-  metrics:
-    prometheus:
-      timerType: "histogram"
-      listenAddress: "0.0.0.0:9090"
-  log:
-    level: "info"
-    output: "stdout"
-    format: "json"
-
-services:
-  frontend:
-    rpc:
-      grpcPort: 7233
-      membershipPort: 6933
-      bindOnLocalHost: false
-      bindOnIP: "0.0.0.0"
-    metrics:
-      prometheus:
-        timerType: "histogram"
-        listenAddress: "0.0.0.0:9090"
-    pprof:
-      port: 8080
-    clusterMetadata:
-      enableGlobalNamespace: false
-      failoverVersionIncrement: 10
-      masterClusterName: "active"
-      currentClusterName: "active"
-      clusterInformation:
-        active:
-          enabled: true
-          initialFailoverVersion: 1
-          rpcAddress: "127.0.0.1:7233"
-    dcRedirectionPolicy:
-      policy: "noop"
-    archival:
-      history:
-        state: "disabled"
-        enableRead: false
-      visibility:
-        state: "disabled"
-        enableRead: false
-    dynamicConfigClient:
-      filepath: "/etc/temporal/config/dynamicconfig/development-sql.yaml"
-      pollInterval: "10s"
-    membership:
-      maxJoinDuration: "30s"
-      broadcastAddress: "0.0.0.0"
-    log:
-      level: "info"
-      output: "stdout"
-      format: "json"
-    persistence:
-      defaultStore: "postgres-default"
-      postgres-default:
-        driverName: "postgres"
-        dataSourceName: "postgres://postgres:postgres@postgres:5432/temporal?sslmode=disable"
-        numHistoryShards: 4
-        maxQPS: 1000
-        maxConns: 100
-        maxConnLifetime: "1h"
-        maxIdleConns: 10
-        maxIdleConnsLifetime: "1h"
-        tls:
-          enabled: false
-
-  matching:
-    rpc:
-      grpcPort: 7235
-      membershipPort: 6935
-      bindOnLocalHost: false
-      bindOnIP: "0.0.0.0"
-    metrics:
-      prometheus:
-        timerType: "histogram"
-        listenAddress: "0.0.0.0:9090"
-    pprof:
-      port: 8080
-    clusterMetadata:
-      enableGlobalNamespace: false
-      failoverVersionIncrement: 10
-      masterClusterName: "active"
-      currentClusterName: "active"
-      clusterInformation:
-        active:
-          enabled: true
-          initialFailoverVersion: 1
-          rpcAddress: "127.0.0.1:7233"
-    dcRedirectionPolicy:
-      policy: "noop"
-    archival:
-      history:
-        state: "disabled"
-        enableRead: false
-      visibility:
-        state: "disabled"
-        enableRead: false
-    dynamicConfigClient:
-      filepath: "/etc/temporal/config/dynamicconfig/development-sql.yaml"
-      pollInterval: "10s"
-    membership:
-      maxJoinDuration: "30s"
-      broadcastAddress: "0.0.0.0"
-    log:
-      level: "info"
-      output: "stdout"
-      format: "json"
-    persistence:
-      defaultStore: "postgres-default"
-      postgres-default:
-        driverName: "postgres"
-        dataSourceName: "postgres://postgres:postgres@postgres:5432/temporal?sslmode=disable"
-        numHistoryShards: 4
-        maxQPS: 1000
-        maxConns: 100
-        maxConnLifetime: "1h"
-        maxIdleConns: 10
-        maxIdleConnsLifetime: "1h"
-        tls:
-          enabled: false
-
-  history:
-    rpc:
-      grpcPort: 7234
-      membershipPort: 6934
-      bindOnLocalHost: false
-      bindOnIP: "0.0.0.0"
-    metrics:
-      prometheus:
-        timerType: "histogram"
-        listenAddress: "0.0.0.0:9090"
-    pprof:
-      port: 8080
-    clusterMetadata:
-      enableGlobalNamespace: false
-      failoverVersionIncrement: 10
-      masterClusterName: "active"
-      currentClusterName: "active"
-      clusterInformation:
-        active:
-          enabled: true
-          initialFailoverVersion: 1
-          rpcAddress: "127.0.0.1:7233"
-    dcRedirectionPolicy:
-      policy: "noop"
-    archival:
-      history:
-        state: "disabled"
-        enableRead: false
-      visibility:
-        state: "disabled"
-        enableRead: false
-    dynamicConfigClient:
-      filepath: "/etc/temporal/config/dynamicconfig/development-sql.yaml"
-      pollInterval: "10s"
-    membership:
-      maxJoinDuration: "30s"
-      broadcastAddress: "0.0.0.0"
-    log:
-      level: "info"
-      output: "stdout"
-      format: "json"
-    persistence:
-      defaultStore: "postgres-default"
-      postgres-default:
-        driverName: "postgres"
-        dataSourceName: "postgres://postgres:postgres@postgres:5432/temporal?sslmode=disable"
-        numHistoryShards: 4
-        maxQPS: 1000
-        maxConns: 100
-        maxConnLifetime: "1h"
-        maxIdleConns: 10
-        maxIdleConnsLifetime: "1h"
-        tls:
-          enabled: false
-
-  worker:
-    rpc:
-      grpcPort: 7239
-      membershipPort: 6939
-      bindOnLocalHost: false
-      bindOnIP: "0.0.0.0"
-    metrics:
-      prometheus:
-        timerType: "histogram"
-        listenAddress: "0.0.0.0:9090"
-    pprof:
-      port: 8080
-    clusterMetadata:
-      enableGlobalNamespace: false
-      failoverVersionIncrement: 10
-      masterClusterName: "active"
-      currentClusterName: "active"
-      clusterInformation:
-        active:
-          enabled: true
-          initialFailoverVersion: 1
-          rpcAddress: "127.0.0.1:7233"
-    dcRedirectionPolicy:
-      policy: "noop"
-    archival:
-      history:
-        state: "disabled"
-        enableRead: false
-      visibility:
-        state: "disabled"
-        enableRead: false
-    dynamicConfigClient:
-      filepath: "/etc/temporal/config/dynamicconfig/development-sql.yaml"
-      pollInterval: "10s"
-    membership:
-      maxJoinDuration: "30s"
-      broadcastAddress: "0.0.0.0"
-    log:
-      level: "info"
-      output: "stdout"
-      format: "json"
-    persistence:
-      defaultStore: "postgres-default"
-      postgres-default:
-        driverName: "postgres"
-        dataSourceName: "postgres://postgres:postgres@postgres:5432/temporal?sslmode=disable"
-        numHistoryShards: 4
-        maxQPS: 1000
-        maxConns: 100
-        maxConnLifetime: "1h"
-        maxIdleConns: 10
-        maxIdleConnsLifetime: "1h"
-        tls:
-          enabled: false
+history.defaultWorkflowRetryPolicy:
+  - value:
+      InitialIntervalInSeconds: 1
+      MaximumIntervalInSeconds: 100
+      BackoffCoefficient: 2
+      MaximumAttempts: 0
+    constraints: {}

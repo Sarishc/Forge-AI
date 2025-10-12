@@ -8,7 +8,14 @@ export default async function authRoutes(fastify: FastifyInstance) {
   // Login endpoint
   fastify.post('/login', {
     schema: {
-      body: LoginSchema,
+      body: {
+        type: 'object',
+        required: ['email', 'password'],
+        properties: {
+          email: { type: 'string', format: 'email' },
+          password: { type: 'string', minLength: 1 }
+        }
+      },
       response: {
         200: {
           type: 'object',
@@ -17,7 +24,7 @@ export default async function authRoutes(fastify: FastifyInstance) {
             data: {
               type: 'object',
               properties: {
-                user: { $ref: '#/components/schemas/User' },
+                user: { type: 'object' },
                 accessToken: { type: 'string' },
                 refreshToken: { type: 'string' }
               }
@@ -190,18 +197,7 @@ export default async function authRoutes(fastify: FastifyInstance) {
 
   // Get current user info
   fastify.get('/me', {
-    preHandler: [fastify.authenticate],
-    schema: {
-      response: {
-        200: {
-          type: 'object',
-          properties: {
-            success: { type: 'boolean' },
-            data: { $ref: '#/components/schemas/User' }
-          }
-        }
-      }
-    }
+    preHandler: [fastify.authenticate]
   }, async (request: FastifyRequest, reply: FastifyReply) => {
     return {
       success: true,

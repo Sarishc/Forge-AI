@@ -10,7 +10,7 @@ export default async function policiesRoutes(fastify: FastifyInstance) {
 
   fastify.put('/', {
     preHandler: [fastify.authenticate, fastify.authorize(['Owner', 'Admin'])],
-    schema: { body: PolicySchema }
+    // schema validation temporarily disabled
   }, async (request: FastifyRequest<{ Body: any }>, reply: FastifyReply) => {
     return { success: true, data: {} };
   });

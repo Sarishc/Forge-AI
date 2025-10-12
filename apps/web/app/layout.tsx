@@ -5,8 +5,8 @@ import './globals.css'
 const inter = Inter({ subsets: ['latin'] })
 
 export const metadata: Metadata = {
-  title: 'FORGE v3 - AI Data Engineer Platform',
-  description: 'Transform natural language into production-ready data pipelines',
+  title: 'FORGE AI - AI Data Engineer Platform',
+  description: 'Build data pipelines with natural language',
 }
 
 export default function RootLayout({
@@ -15,9 +15,8 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <body className={inter.className}>{children}</body>
     </html>
   )
 }
-

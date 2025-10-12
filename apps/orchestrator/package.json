@@ -18,7 +18,8 @@
     "@prisma/client": "^5.20.0",
     "bullmq": "^5.13.0",
     "ioredis": "^5.4.1",
-    "pino": "^9.4.0"
+    "pino": "^9.4.0",
+    "pino-pretty": "^11.2.2"
   },
   "devDependencies": {
     "@types/node": "^20.16.10",

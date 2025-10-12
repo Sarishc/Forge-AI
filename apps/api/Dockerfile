@@ -1,5 +1,8 @@
 FROM node:18-alpine
 
+# Install OpenSSL and other dependencies needed by Prisma
+RUN apk add --no-cache openssl libc6-compat
+
 WORKDIR /app
 
 # Install pnpm and tsx globally

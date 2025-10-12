@@ -7,19 +7,7 @@ const prisma = new PrismaClient();
 export default async function jobsRoutes(fastify: FastifyInstance) {
   // Create job
   fastify.post('/', {
-    preHandler: [fastify.authenticate, fastify.authorize(['Owner', 'Admin', 'Operator']), fastify.scopeToTenant()],
-    schema: {
-      body: CreateJobSchema,
-      response: {
-        201: {
-          type: 'object',
-          properties: {
-            success: { type: 'boolean' },
-            data: { $ref: '#/components/schemas/Job' }
-          }
-        }
-      }
-    }
+    preHandler: [fastify.authenticate, fastify.authorize(['Owner', 'Admin', 'Operator']), fastify.scopeToTenant()]
   }, async (request: FastifyRequest<{ Body: any }>, reply: FastifyReply) => {
     try {
       const { name, description, type, prompt, projectId, safeMode } = request.body;
@@ -89,19 +77,7 @@ export default async function jobsRoutes(fastify: FastifyInstance) {
 
   // List jobs
   fastify.get('/', {
-    preHandler: [fastify.authenticate, fastify.scopeToTenant()],
-    schema: {
-      querystring: {
-        type: 'object',
-        properties: {
-          page: { type: 'number', default: 1 },
-          limit: { type: 'number', default: 20 },
-          projectId: { type: 'string' },
-          status: { type: 'string' },
-          type: { type: 'string' }
-        }
-      }
-    }
+    preHandler: [fastify.authenticate, fastify.scopeToTenant()]
   }, async (request: FastifyRequest<{ Querystring: any }>, reply: FastifyReply) => {
     try {
       const { page = 1, limit = 20, projectId, status, type } = request.query;

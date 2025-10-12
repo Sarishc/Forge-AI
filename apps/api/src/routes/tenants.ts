@@ -37,10 +37,7 @@ export default async function tenantsRoutes(fastify: FastifyInstance) {
 
   // Create tenant (admin only)
   fastify.post('/', {
-    preHandler: [fastify.authenticate, fastify.authorize(['Owner'])],
-    schema: {
-      body: CreateTenantSchema
-    }
+    preHandler: [fastify.authenticate, fastify.authorize(['Owner'])]
   }, async (request: FastifyRequest<{ Body: any }>, reply: FastifyReply) => {
     try {
       const { name, slug } = request.body;

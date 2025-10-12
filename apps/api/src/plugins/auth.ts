@@ -1,4 +1,5 @@
 import { FastifyInstance, FastifyPluginOptions } from 'fastify';
+import fastifyPlugin from 'fastify-plugin';
 import jwt from '@fastify/jwt';
 import bcrypt from 'bcryptjs';
 import { PrismaClient } from '@prisma/client';
@@ -6,7 +7,7 @@ import { LoginSchema, UserRole } from '@forge/shared';
 
 const prisma = new PrismaClient();
 
-export async function setupAuth(fastify: FastifyInstance, options: FastifyPluginOptions) {
+async function authPlugin(fastify: FastifyInstance, options: FastifyPluginOptions) {
   // Register JWT plugin
   await fastify.register(jwt, {
     secret: process.env.JWT_ACCESS_SECRET || 'your-access-secret-here',
@@ -128,6 +129,8 @@ export async function setupAuth(fastify: FastifyInstance, options: FastifyPlugin
     };
   });
 }
+
+export const setupAuth = fastifyPlugin(authPlugin);
 
 declare module 'fastify' {
   interface FastifyInstance {

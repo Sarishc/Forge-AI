@@ -238,9 +238,9 @@ services:
         condition: service_healthy
       temporal:
         condition: service_started
-    volumes:
-      - ./apps/orchestrator:/app
-      - /app/node_modules
+    # volumes:
+    #   - ./apps/orchestrator:/app
+    #   - /app/node_modules
     networks:
       - forge-network
 
@@ -262,8 +262,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-    volumes:
-      - ./apps/agent:/app
+    # volumes:
+    #   - ./apps/agent:/app
     networks:
       - forge-network
 
@@ -282,9 +282,9 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-    volumes:
-      - ./apps/workers:/app
-      - /app/node_modules
+    # volumes:
+    #   - ./apps/workers:/app
+    #   - /app/node_modules
     networks:
       - forge-network
 
@@ -301,10 +301,10 @@ services:
       - "3000:3000"
     depends_on:
       - api
-    volumes:
-      - ./apps/web:/app
-      - /app/node_modules
-      - /app/.next
+    # volumes:
+    #   - ./apps/web:/app
+    #   - /app/node_modules
+    #   - /app/.next
     networks:
       - forge-network
 

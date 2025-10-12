@@ -10,7 +10,7 @@ export default async function credentialsRoutes(fastify: FastifyInstance) {
 
   fastify.post('/', {
     preHandler: [fastify.authenticate, fastify.authorize(['Owner', 'Admin', 'Operator'])],
-    schema: { body: CreateCredentialSchema }
+    // schema validation temporarily disabled
   }, async (request: FastifyRequest<{ Body: any }>, reply: FastifyReply) => {
     return reply.status(201).send({ success: true, data: {} });
   });

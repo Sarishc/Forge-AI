@@ -76,18 +76,7 @@ async function buildApp() {
   await fastify.register(lineageRoutes, { prefix: `${FORGE_CONSTANTS.API_PREFIX}/lineage` });
   await fastify.register(memoryRoutes, { prefix: `${FORGE_CONSTANTS.API_PREFIX}/memory` });
   await fastify.register(auditRoutes, { prefix: `${FORGE_CONSTANTS.API_PREFIX}/audit` });
-  await fastify.register(healthRoutes, { prefix: '/health' });
-
-  // Health check
-  fastify.get('/health', async () => {
-    try {
-      // await prisma.$queryRaw`SELECT 1`;
-      return { status: 'healthy', timestamp: new Date().toISOString() };
-    } catch (error) {
-      fastify.log.error(error);
-      return { status: 'unhealthy', timestamp: new Date().toISOString() };
-    }
-  });
+  await fastify.register(healthRoutes, { prefix: '' });
 
   // Graceful shutdown
   const gracefulShutdown = async () => {
