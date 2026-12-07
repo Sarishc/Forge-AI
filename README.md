@@ -20,9 +20,9 @@ Data teams spend much of their time on repetitive pipeline work: move a table, a
 | Part | What it does | Code |
 | :-- | :-- | :-- |
 | **Agent service** (Python, FastAPI) | `POST /plan` turns a prompt into a structured `TaskPlan` with an LLM (`planner.py`). `verifier.py` checks its structure and actions against policy. `executor.py` runs it with cancellation. The modules for natural-language pipeline building, SQL transformation help and conversational insights all call the same LLM client | [`apps/agent/src/forge_agent/`](apps/agent/src/forge_agent) |
-| **API** (Fastify) | JWT access + refresh tokens, OIDC callback and SAML ACS endpoints, `authorize(roles)` guards, and tenant, project and job CRUD on Prisma | [`apps/api/src/`](apps/api/src) |
+| **API** (Fastify) | JWT access + refresh tokens and `authorize(roles)` guards; tenant and job routes on Prisma. The OIDC callback and SAML ACS endpoints return 501, and the project routes return placeholders | [`apps/api/src/`](apps/api/src) |
 | **Data model** | 16 Prisma models: tenants, users, projects, credentials, connectors, jobs, runs, approvals, policies, audit log, lineage, quotas, plugins… | [`db/prisma/schema.prisma`](db/prisma/schema.prisma) |
-| **Orchestrator** | Temporal worker with a `jobExecutionWorkflow` (validate → execute → notify) | [`apps/orchestrator/src/`](apps/orchestrator/src) |
+| **Orchestrator** | Temporal worker with a `jobExecutionWorkflow` (validate → execute → notify). The API does not start this workflow yet | [`apps/orchestrator/src/`](apps/orchestrator/src) |
 | **Workers** | BullMQ workers for connector execution | [`apps/workers/src/`](apps/workers/src) |
 | **Console** | Next.js app with app and marketing route groups | [`apps/web/`](apps/web) |
 | **Local stack** | Docker Compose with PostgreSQL, Redis, MinIO, Temporal, Airflow, Marquez, Kafka/Debezium, Prometheus, Grafana and Jaeger | [`docker-compose.yml`](docker-compose.yml) |
@@ -31,12 +31,12 @@ Data teams spend much of their time on repetitive pipeline work: move a table, a
 
 ```mermaid
 flowchart LR
-  WEB["Next.js console"] --> API["Fastify API<br/>JWT · OIDC/SAML · roles"]
+  WEB["Next.js console"] --> API["Fastify API<br/>JWT · roles<br/>(OIDC/SAML stubbed)"]
   API --> DB[("PostgreSQL<br/>Prisma · 16 models")]
   API --> AG["Agent service (FastAPI)"]
   AG --> PL["Planner<br/>LLM → TaskPlan"] --> VF["Verifier<br/>structure · policy"] --> AP{"Human approval"}
   AP --> EX["Executor"]
-  EX --> T["Temporal workflow<br/>validate → execute → notify"]
+  EX -.->|not wired yet| T["Temporal workflow<br/>validate → execute → notify"]
   T --> W["BullMQ workers"] --> C["Connectors<br/>Postgres · Snowflake · Databricks · Airflow …"]
 ```
 
