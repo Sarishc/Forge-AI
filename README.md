@@ -91,7 +91,7 @@ Agent service (FastAPI): `POST /plan`, `POST /execute`, `GET /executions/{id}`, 
 
 ## Testing
 
-There are no automated tests yet. [CI](.github/workflows/ci.yml) is defined (install, lint, type-check, build) but has not run on this repository. This is the next piece of work, starting with the verifier, which is pure and deterministic.
+There are no automated tests yet. [CI](.github/workflows/ci.yml) runs install, lint, type-check, the (empty) test step and a Docker Compose configuration check on every pull request. Tests are the next piece of work, starting with the verifier, which is pure and deterministic.
 
 ## Security considerations
 
@@ -103,5 +103,5 @@ There are no automated tests yet. [CI](.github/workflows/ci.yml) is defined (ins
 
 - 15 of the 34 API handlers return placeholder data, including approvals, policies, runs, audit, lineage and notifications.
 - The data connectors (Postgres, MySQL, MongoDB, Supabase, Airflow, Snowflake, Databricks, Debezium, Airbyte) declare capabilities, but their `test_connection` and execution methods are placeholders.
-- No tests, and CI has never run.
+- No automated tests.
 - Not deployed.
