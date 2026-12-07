@@ -116,7 +116,7 @@ jobs:
       run: |
         echo "Checking Docker configuration..."
         ls -la apps/*/Dockerfile || echo "Some Dockerfiles may be missing"
-        docker-compose config
+        docker compose config
     
     - name: Build Docker Images (API)
       run: |
